@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vánoční kvíz – hráč</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+body{min-height:100svh;display:flex;flex-direction:column}
+.bar{background:var(--pine);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bar strong{font:800 20px "Baloo 2",sans-serif}
+.bar span{font-weight:800;color:var(--gold);white-space:nowrap}
+main{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px max(16px,env(safe-area-inset-left,0px)) calc(16px + env(safe-area-inset-bottom,0px));max-width:560px;width:100%;margin:0 auto}
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px}
+.big{font:800 64px/1 "Baloo 2",sans-serif}
+.qt{font:800 20px/1.3 Nunito,sans-serif;margin:0}
+.timer{height:10px;border-radius:9px;background:var(--line);overflow:hidden}.timer i{display:block;height:100%;background:var(--gold);width:100%}
+.tiles{display:grid;gap:10px;flex:1;align-content:start}
+.tiles .tile{font-size:18px;min-height:72px;cursor:pointer;width:100%}
+.tiles .tile:active{transform:scale(.98)}
+.tiles .tile.dim{opacity:.3}
+.mz{aspect-ratio:4/3}
+.ok{color:var(--ok)}.no{color:var(--red)}
+</style></head><body>
+<div class="bar"><strong id="ttl">Vánoční kvíz</strong><span id="sc"></span></div>
+<main id="m"><div class="center"><p class="note">Připojuji…</p></div></main>
+<script>
+{
+const P=new URLSearchParams(location.search),ROOM=(P.get("r")||"").toUpperCase(),MOCK=P.get("mock")==="1";
+const m=document.getElementById("m"),sc=document.getElementById("sc");
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let pid=ls.get("vk-pid-"+ROOM);if(!pid){pid=Math.random().toString(36).slice(2,12);ls.set("vk-pid-"+ROOM,pid)}
+let qEnd=0,name=ls.get("vk-name")||"",conn=null,peer=null,joined=false,cur=null,tick=null,answered=false;
+const view=h=>{m.innerHTML=h};
+function askName(err){view(`<div class="center"><h1 class="disp" style="font-size:40px;margin:0">Vánoční kvíz</h1>${ROOM?`<p class="note">Místnost ${esc(ROOM)}</p>`:""}
+ <form id="f" style="width:100%;display:grid;gap:10px"><label for="nm" style="font-weight:800">Jak se jmenuješ?</label><input class="inp" id="nm" maxlength="20" value="${esc(name)}" autocomplete="off" placeholder="Jméno nebo přezdívka">
+ ${ROOM?"":`<label for="rc" style="font-weight:800">Kód místnosti</label><input class="inp" id="rc" maxlength="6" autocapitalize="characters">`}
+ <button class="btn">Hrát</button></form>${err?`<p class="no">${esc(err)}</p>`:""}</div>`);
+ document.getElementById("f").onsubmit=e=>{e.preventDefault();const n=document.getElementById("nm").value.trim();if(!n)return;name=n;ls.set("vk-name",n);
+  const rc=document.getElementById("rc");if(rc){const c=rc.value.trim().toUpperCase();if(!c)return;location.search="?r="+encodeURIComponent(c)+(MOCK?"&mock=1":"");return}connect()}}
+function connect(){view(`<div class="center"><p class="note">Připojuji se k moderátorovi…</p></div>`);
+ if(!peer){peer=new Peer();peer.on("error",e=>{if(e&&e.type==="peer-unavailable")view(`<div class="center"><p class="no">Místnost ${esc(ROOM)} nenalezena.</p><p class="note">Zkontroluj kód nebo počkej, až moderátor otevře hru.</p><button class="btn" id="rt">Zkusit znovu</button></div>`),document.getElementById("rt").onclick=connect});peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}})}
+ const go=()=>{conn=peer.connect("vkviz-"+ROOM,{reliable:true});
+  conn.on("open",()=>{conn.send({t:"join",pid,name})});
+  conn.on("data",onMsg);
+  conn.on("close",()=>{joined=false;view(`<div class="center"><p class="note">Spojení se přerušilo, připojuji znovu…</p></div>`);setTimeout(connect,2000)})};
+ if(peer.open||peer.id&&MOCK)go();else peer.on("open",go)}
+function timer(remain,dur){clearInterval(tick);const el=document.getElementById("tm");if(!el||!dur)return;const end=qEnd;
+ const f=()=>{const r=Math.max(0,end-Date.now());el.style.width=(r/dur*100)+"%";const s=document.getElementById("ts");if(s)s.textContent=Math.ceil(r/1000)+" s";if(r<=0)clearInterval(tick)};f();tick=setInterval(f,200)}
+function onMsg(d){if(!d||!d.t)return;
+ if(d.title)document.getElementById("ttl").textContent=d.title;
+ if(d.score!=null)sc.textContent=d.score+" b.";
+ if(d.t==="hello"){joined=true}
+ if(d.t==="kicked"){view(`<div class="center"><p class="note">Moderátor tě odebral ze hry.</p></div>`);conn.close=()=>{};return}
+ if(d.t==="lobby")view(`<div class="center"><div class="big">🎄</div><h2 style="margin:0;font-size:32px">Jsi ve hře, ${esc(name)}!</h2><p class="note">Čekáme, až moderátor spustí kvíz.</p><p class="note">Ve hře: ${d.players.map(esc).join(", ")}</p></div>`);
+ if(d.t==="q"){if(!d.local){qEnd=d.dur?Date.now()+(d.remain||0):0;cur=d;answered=!!d.answered}
+  let h=`<div class="note"><b>Otázka ${d.idx+1} z ${d.total}</b> · ${esc(d.type)}${d.dur?` · <span id="ts"></span>`:""}</div>${d.dur?`<div class="timer"><i id="tm"></i></div>`:""}`;
+  if(d.img)h+=`<div class="mz"><img id="qi" alt="" src="${esc(d.img)}" style="transform-origin:${+d.fx||50}% ${+d.fy||50}%;transform:scale(${+d.zoom||1})"></div>`;
+  if(d.video)h+=`<p class="note">🎬 Sleduj video na hlavní obrazovce.</p>`;
+  h+=`<p class="qt">${esc(d.text)}</p>${d.emoji?`<div style="font-size:42px;text-align:center">${esc(d.emoji)}</div>`:""}`;
+  if(d.wait&&!answered)h+=`<div class="center"><div class="big">🎬</div><p class="qt">Sleduj video na hlavní obrazovce</p><p class="note">Odpovídat půjde, až se video zastaví.</p></div>`;
+  else if(answered)h+=`<div class="center"><div class="big">✓</div><p class="qt">Odpověď odeslána</p><p class="note">Čekáme na ostatní…</p></div>`;
+  else if(d.opts)h+=`<div class="tiles">${d.opts.map((o,j)=>`<button class="tile k${j%4}" data-j="${j}"><b>${esc(o.l)}</b><span>${esc(o.t)}</span></button>`).join("")}</div>`;
+  else h+=`<form id="of" style="display:grid;gap:10px"><input class="inp" id="ot" autocomplete="off" placeholder="${d.type==="Kolik?"?"Tvůj odhad":"Tvoje odpověď"}" ${d.type==="Kolik?"?'inputmode="decimal"':""}><button class="btn">Odeslat</button></form>`;
+  view(h);timer(d.remain,d.dur);
+  m.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;conn.send({t:"ans",idx:d.idx,j:+b.dataset.j});m.querySelectorAll("[data-j]").forEach(x=>{if(x!==b)x.classList.add("dim")});setTimeout(()=>onMsg(Object.assign({},cur,{answered:true,local:true})),350)});
+  const of=document.getElementById("of");if(of)of.onsubmit=e=>{e.preventDefault();const v=document.getElementById("ot").value.trim();if(!v||answered)return;answered=true;conn.send({t:"ans",idx:d.idx,text:v});onMsg(Object.assign({},cur,{answered:true,local:true}))};
+  }
+ if(d.t==="closed"&&cur&&!answered){clearInterval(tick);view(`<div class="center"><div class="big">⏱</div><p class="qt">Čas vypršel</p><p class="note">Čekáme na vyhodnocení…</p></div>`)}
+ if(d.t==="reveal"){clearInterval(tick);const y=d.you||{};
+  view(`<div class="center"><div class="big ${y.ok?"ok":"no"}">${y.ok?"Správně!":"Vedle"}</div>${y.pts?`<p class="qt">+${y.pts} bodů</p>`:""}
+  ${d.img?`<div class="mz" style="width:100%;aspect-ratio:4/3"><img alt="" src="${esc(d.img)}"></div>`:""}
+  <p class="note">Správná odpověď</p><p class="qt">${d.letter?`<b>${esc(d.letter)}</b> · `:""}${esc(d.correct)}</p>${y.rank?`<p class="note">Jsi ${y.rank}. z ${y.of}</p>`:""}</div>`)}
+ if(d.t==="board"){const y=d.you||{};view(`<div class="center"><p class="note">Průběžné pořadí</p><div class="big">${y.rank||"–"}.</div><p class="qt">${y.score||0} bodů</p>${d.ahead?`<p class="note">Před tebou je ${esc(d.ahead.name)}, ztrácíš ${d.ahead.diff} bodů.</p>`:y.rank===1?`<p class="note">Vedeš!</p>`:""}</div>`)}
+ if(d.t==="final"){const y=d.you||{};view(`<div class="center"><div class="big">${y.rank===1?"🏆":y.rank===2?"🥈":y.rank===3?"🥉":"🎄"}</div><h2 style="margin:0;font-size:34px">${y.rank}. místo</h2><p class="qt">${y.score} bodů</p><p class="note">Veselé Vánoce!</p></div>`)}
+}
+function start(){if(!ROOM||!name)askName();else connect()}
+const s=document.createElement("script");s.src=MOCK?"mock.js":"peerjs.min.js";s.onload=start;s.onerror=()=>view(`<div class="center"><p class="no">Nepodařilo se načíst hru. Zkontroluj internet.</p></div>`);document.head.appendChild(s);
+}
+</script></body></html>
