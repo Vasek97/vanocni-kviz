@@ -4,3 +4,5 @@
 - `play.html` – stránka hráče na mobilu (připojení přes QR kód nebo kód místnosti).
 
 Spojení mezi moderátorem a hráči běží přímo (WebRTC přes PeerJS). Repozitář obsahuje jen kód, žádná data kvízu.
+
+Adresa hry: https://vasek97.github.io/vanocni-kviz/
