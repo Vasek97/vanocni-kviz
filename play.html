@@ -18,6 +18,7 @@ main{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px max(16px,en
 .tiles .tile:active{transform:scale(.98)}
 .tiles .tile.dim{opacity:.3}
 .mz{aspect-ratio:4/3}
+.qhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.tbadge{background:var(--pine);color:#fff;font:800 17px/1.2 Nunito,sans-serif;padding:7px 14px;border-radius:99px}.qhead .note{font-size:16px;white-space:nowrap}
 .ok{color:var(--ok)}.no{color:var(--red)}
 </style></head><body>
 <div class="bar"><strong id="ttl">Vánoční kvíz</strong><span id="sc"></span></div>
@@ -53,7 +54,7 @@ function onMsg(d){if(!d||!d.t)return;
  if(d.t==="kicked"){view(`<div class="center"><p class="note">Moderátor tě odebral ze hry.</p></div>`);conn.close=()=>{};return}
  if(d.t==="lobby")view(`<div class="center"><div class="big">🎄</div><h2 style="margin:0;font-size:32px">Jsi ve hře, ${esc(name)}!</h2><p class="note">Čekáme, až moderátor spustí kvíz.</p><p class="note">Ve hře: ${d.players.map(esc).join(", ")}</p></div>`);
  if(d.t==="q"){if(!d.local){qEnd=d.dur?Date.now()+(d.remain||0):0;cur=d;answered=!!d.answered}
-  let h=`<div class="note"><b>Otázka ${d.idx+1} z ${d.total}</b> · ${esc(d.type)}${d.dur?` · <span id="ts"></span>`:""}</div>${d.dur?`<div class="timer"><i id="tm"></i></div>`:""}`;
+  let h=`<div class="qhead"><span class="tbadge">${esc(d.type)}</span><span class="note"><b>${d.idx+1}/${d.total}</b>${d.dur?` · <span id="ts"></span>`:""}</span></div>${d.dur?`<div class="timer"><i id="tm"></i></div>`:""}`;
   if(d.img)h+=`<div class="mz"><img id="qi" alt="" src="${esc(d.img)}" style="transform-origin:${+d.fx||50}% ${+d.fy||50}%;transform:scale(${+d.zoom||1})"></div>`;
   if(d.video)h+=`<p class="note">🎬 Sleduj video na hlavní obrazovce.</p>`;
   h+=`<p class="qt">${esc(d.text)}</p>${d.emoji?`<div style="font-size:42px;text-align:center">${esc(d.emoji)}</div>`:""}`;

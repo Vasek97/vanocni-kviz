@@ -58,7 +58,7 @@ label{display:block;font-weight:800;font-size:14px;margin:0 0 4px}
 .secret{font-size:14px;color:var(--mut)}
 @media(max-width:820px){.lobby,.stage{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:1fr}}
 </style></head><body>
-<div class="top"><h1 id="ttl">Vánoční kvíz</h1><span class="pill" id="pinfo"></span><span class="pill" id="pcode"></span></div>
+<div class="top"><h1 id="ttl">Vánoční kvíz</h1><a class="pill" href="https://claude.ai/artifact/2VE1vXztf3fovRGPPGW3DE" target="_blank" rel="noopener" style="color:#fff;text-decoration:none">✎ Upravit otázky</a><span class="pill" id="pinfo"></span><span class="pill" id="pcode"></span></div>
 <main id="m"></main>
 <div class="ctrl" id="ctrl"></div>
 <script>
@@ -69,6 +69,20 @@ const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const idb={async op(mode,fn){return new Promise((res)=>{try{const r=indexedDB.open("vkviz",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{try{const tx=r.result.transaction("kv",mode);const q=fn(tx.objectStore("kv"));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>res(null)}catch(e){res(null)}};r.onerror=()=>res(null)}catch(e){res(null)}})},
  get(k){return this.op("readonly",s=>s.get(k))},put(k,v){return this.op("readwrite",s=>s.put(v,k))}};
+const normA=s=>String(s==null?"":s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const levA=(a,b)=>{if(a===b)return 0;let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]};
+const numA=s=>{const m=String(s==null?"":s).replace(/(\d)\s+(?=\d{3}\b)/g,"$1").match(/-?\d+(?:[.,]\d+)?/);return m?parseFloat(m[0].replace(",",".")):null};
+const STOPA=new Set(["a","v","ve","na","do","z","ze","u","k","ke","s","se","o","asi","cca","zhruba","je","to","ten","ta","jsme","byl","byla","bylo"]);
+function autoCheck(type,ans,correct){const A=normA(ans);if(!A)return false;
+ if(type==="Kolik?"){const a=numA(ans),c=numA(correct);if(a!=null&&c!=null)return a===c}
+ const strip=s=>s.split(" ").filter(w=>!STOPA.has(w)).join(" ");
+ return String(correct).split(/\s*(?:\/|;|\||\bnebo\b)\s*/i).map(normA).filter(Boolean).some(c=>{
+  const a2=strip(A)||A,c2=strip(c)||c;
+  if(A===c||a2===c2||A.replace(/ /g,"")===c.replace(/ /g,""))return true;
+  const L=c2.length,tol=L<=3?0:L<=6?1:L<=12?2:3;if(levA(a2,c2)<=tol)return true;
+  const words=c2.split(" ");if(words.length>1&&a2.split(" ").length>=words.length){}
+  return words.length>=1&&c2.length>=4&&(" "+a2+" ").includes(" "+c2+" ")})}
+
 const CH=["Kvízová A/B/C/D","Pravda / lež","Kdo to řekl?","Kdo z nás?","Fotka zblízka","Kde jsme byli?","Emoji hádanka","Co bylo dřív?"];
 const DEMO={title:"Ukázkový kvíz",tajenka:"VANOCE",qs:[
 {id:"d1",type:"Kvízová A/B/C/D",q:"Kolikátého je Štědrý den?",a:"24. prosince",w:["25. prosince","23. prosince","31. prosince"]},
@@ -132,13 +146,15 @@ const remain=()=>G.qStart?G.settings.time*1000+G.extra*1000-(Date.now()-G.qStart
 const active=()=>G.players.filter(p=>!p.off);
 function onAnswer(pid,d){if(G.phase!=="q"||G.closed||d.idx!==G.cur)return;const x=QS[G.cur];G.ans[G.cur]=G.ans[G.cur]||{};if(G.ans[G.cur][pid])return;
  const ms=G.qStart?Date.now()-G.qStart:0;const a={ms};
- if(x.choice){const j=+d.j;if(!(j>=0&&j<x.o.length))return;a.j=j;a.ok=!!x.o[j].ok;a.pts=a.ok?pts(ms):0}else{a.text=String(d.text||"").slice(0,80);a.ok=false;a.pts=0}
+ if(x.choice){const j=+d.j;if(!(j>=0&&j<x.o.length))return;a.j=j;a.ok=!!x.o[j].ok;a.pts=a.ok?pts(ms):0}else{a.text=String(d.text||"").slice(0,80);a.ok=autoCheck(x.type,a.text,x.a);a.pts=a.ok?1000:0;a.auto=true}
  G.ans[G.cur][pid]=a;save();
  if(active().every(p=>G.ans[G.cur][p.pid]))closeQ();else render()}
 function pts(ms){const dur=(G.settings.time+G.extra)*1000;if(!G.settings.speed||!dur)return 1000;return Math.round(500+500*Math.max(0,1-ms/dur))}
 function goQ(i){G.cur=i;G.phase="q";G.closed=false;G.extra=0;const x=QS[i];const v=x.media&&x.media.kind==="video";G.qStart=v?null:Date.now();save();broadcast();render();tick()}
 function startTimer(){G.qStart=Date.now();save();broadcast();render();tick()}
-function closeQ(){if(G.closed)return;G.closed=true;save();clearInterval(tickT);Object.keys(conns).forEach(pid=>send(pid,{t:"closed"}));render()}
+function closest(){const x=QS[G.cur];if(x.type!=="Kolik?")return;const c=numA(x.a);if(c==null)return;const A=G.ans[G.cur]||{};const L=Object.values(A).filter(a=>a.text!=null&&numA(a.text)!=null&&!a.manual);if(!L.length)return;
+ const best=Math.min(...L.map(a=>Math.abs(numA(a.text)-c)));L.forEach(a=>{if(Math.abs(numA(a.text)-c)===best){a.ok=true;a.pts=1000;a.closest=true}})}
+function closeQ(){if(G.closed)return;closest();G.closed=true;save();clearInterval(tickT);Object.keys(conns).forEach(pid=>send(pid,{t:"closed"}));render()}
 function reveal(){recompute();G.phase="reveal";if(!G.revealed.includes(G.cur))G.revealed.push(G.cur);save();broadcast();render()}
 function recompute(){G.players.forEach(p=>{p.score=Object.values(G.ans).reduce((s,q)=>s+((q[p.pid]&&q[p.pid].pts)||0),0)})}
 function tick(){clearInterval(tickT);if(!G.settings.time)return;tickT=setInterval(()=>{const c=$("clk");if(G.phase!=="q"||G.closed){clearInterval(tickT);return}
@@ -159,7 +175,7 @@ function render(){
 function renderLoad(){$("m").innerHTML=`<div class="card" style="max-width:640px;margin:0 auto;display:grid;gap:12px"><h2 style="margin:0;font-size:32px">Nahraj kvíz</h2>
  <p class="note">V aplikaci Vánoční kvíz otevři záložku „Pro rodinu“ a stáhni „Balíček pro moderátora“. Ten soubor sem vyber. Fotky a otázky zůstanou jen v tomhle zařízení.</p>
  <label class="btn" style="display:grid;place-items:center">Vybrat soubor kvízu<input type="file" id="qf" accept=".json,application/json" hidden></label>
- <button class="btn sec" id="demo">Vyzkoušet ukázkový kvíz</button><p class="note" id="lmsg"></p></div>`;ctrl("");
+ <button class="btn sec" id="demo">Vyzkoušet ukázkový kvíz</button><a class="btn sec" href="https://claude.ai/artifact/2VE1vXztf3fovRGPPGW3DE" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">Otevřít nastavení kvízu (otázky, fotky)</a><p class="note" id="lmsg"></p></div>`;ctrl("");
  $("qf").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const D=JSON.parse(await f.text());if(!Array.isArray(D.qs))throw 0;prep(D);idb.put("quiz",D);render()}catch(x){$("lmsg").textContent="Tohle není soubor kvízu. Stáhni Balíček pro moderátora z aplikace."}};
  on("demo",()=>{prep(DEMO);idb.put("quiz",DEMO);render()})}
 
@@ -188,7 +204,7 @@ function renderQ(){const x=QS[G.cur],rv=G.phase==="reveal",m=x.media,src=media(x
   rv?`<div class="tile k3" style="font-size:clamp(20px,2.4vw,34px)">${esc(x.a)}</div>`:`<p class="note" style="font-size:18px">Pište odpovědi do mobilů.</p>`}
   ${rv?`<div style="margin-top:14px">${tajHTML()}</div>`:""}</div>`;
  const needManual=G.closed||rv;const manual=G.players.filter(p=>p.off||(!x.choice&&ans[p.pid]));
- const manualHTML=needManual&&manual.length?`<div class="card"><h2 style="margin:0 0 8px;font-size:24px">${x.choice?"Hráči bez mobilu":"Odpovědi hráčů"} <span class="secret">· ťukni, kdo má bod</span></h2><div class="answers">${G.players.filter(p=>p.off||!x.choice).map(p=>{const a=ans[p.pid];return`<div class="arow"><span class="who">${esc(p.name)}</span><span class="what">${p.off?"":esc(a?a.text:"bez odpovědi")}</span><button data-t="${esc(p.pid)}" class="${a&&a.ok?"yes":""}">${a&&a.ok?"✓ Bod":"Bod?"}</button></div>`}).join("")}</div>${!x.choice&&!rv?`<p class="secret" style="margin-top:8px">Správně: <span id="sec" class="hidden">${esc(x.a)}</span> <a href="#" id="peek">ukázat jen mně</a></p>`:""}</div>`:"";
+ const manualHTML=needManual&&manual.length?`<div class="card"><h2 style="margin:0 0 8px;font-size:24px">${x.choice?"Hráči bez mobilu":"Odpovědi hráčů"} <span class="secret">· body jsem dal automaticky, ťuknutím je opravíš</span></h2><div class="answers">${G.players.filter(p=>p.off||!x.choice).map(p=>{const a=ans[p.pid];return`<div class="arow"><span class="who">${esc(p.name)}</span><span class="what">${p.off?"":esc(a?a.text:"bez odpovědi")}</span><button data-t="${esc(p.pid)}" class="${a&&a.ok?"yes":""}">${a&&a.ok?(a.closest?"✓ Nejblíž":"✓ Bod"):"Bod?"}</button></div>`}).join("")}</div>${!x.choice&&!rv?`<p class="secret" style="margin-top:8px">Správně: <span id="sec" class="hidden">${esc(x.a)}</span> <a href="#" id="peek">ukázat jen mně</a></p>`:""}</div>`:"";
  $("m").innerHTML=`<div class="stage${md?"":" nomedia"}">${md?`<div>${md}</div>`:""}${right}</div>${manualHTML}`;
  const answered=active().filter(p=>ans[p.pid]).length;
  const chips=`<span class="info">${G.players.filter(p=>!p.off).map(p=>`<span class="chip ${ans[p.pid]?"on":""}" style="padding:4px 12px;margin:2px">${esc(p.name)}</span>`).join("")}</span>`;
