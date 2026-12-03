@@ -19,6 +19,7 @@ main{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px max(16px,en
 .tiles .tile.dim{opacity:.3}
 .mz{aspect-ratio:4/3}
 .qhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.tbadge{background:var(--pine);color:#fff;font:800 17px/1.2 Nunito,sans-serif;padding:7px 14px;border-radius:99px}.qhead .note{font-size:16px;white-space:nowrap}
+.sq{font:800 28px/1.2 "Baloo 2",sans-serif;letter-spacing:4px;text-align:center;background:var(--card,#fff);border:2px solid var(--line);border-radius:14px;padding:8px}
 .ok{color:var(--ok)}.no{color:var(--red)}
 </style></head><body>
 <div class="bar"><strong id="ttl">Vánoční kvíz</strong><span id="sc"></span></div>
@@ -61,9 +62,15 @@ function onMsg(d){if(!d||!d.t)return;
   if(d.wait&&!answered)h+=`<div class="center"><div class="big">🎬</div><p class="qt">Sleduj video na hlavní obrazovce</p><p class="note">Odpovídat půjde, až se video zastaví.</p></div>`;
   else if(answered)h+=`<div class="center"><div class="big">✓</div><p class="qt">Odpověď odeslána</p><p class="note">Čekáme na ostatní…</p></div>`;
   else if(d.opts)h+=`<div class="tiles">${d.opts.map((o,j)=>`<button class="tile k${j%4}" data-j="${j}"><b>${esc(o.l)}</b><span>${esc(o.t)}</span></button>`).join("")}</div>`;
+  else if(d.seq)h+=`<p class="note" style="margin:0">Ťukej od nejdřívější po nejpozdější.</p><div class="tiles">${d.seq.map((o,j)=>`<button class="tile k${j%4}" data-s="${j}"><b>${esc(o.l)}</b><span>${esc(o.t)}</span></button>`).join("")}</div><div class="sq" id="sp">${d.seq.map(()=>"_").join(" ")}</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><button class="btn sec" id="sb">Vrátit</button><button class="btn" id="sg" disabled>Odeslat pořadí</button></div>`;
   else h+=`<form id="of" style="display:grid;gap:10px"><input class="inp" id="ot" autocomplete="off" placeholder="${d.type==="Kolik?"?"Tvůj odhad":"Tvoje odpověď"}" ${d.type==="Kolik?"?'inputmode="decimal"':""}><button class="btn">Odeslat</button></form>`;
   view(h);timer(d.remain,d.dur);
   m.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;conn.send({t:"ans",idx:d.idx,j:+b.dataset.j});m.querySelectorAll("[data-j]").forEach(x=>{if(x!==b)x.classList.add("dim")});setTimeout(()=>onMsg(Object.assign({},cur,{answered:true,local:true})),350)});
+  if(d.seq&&!answered){let pick=[];const bs=[...m.querySelectorAll("[data-s]")],n=d.seq.length;
+   const upd=()=>{document.getElementById("sp").textContent=d.seq.map((_,i)=>pick[i]!=null?d.seq[pick[i]].l:"_").join(" ");bs.forEach((b,j)=>{const q=pick.indexOf(j);b.querySelector("b").textContent=q>=0?(q+1)+".":d.seq[j].l;b.classList.toggle("dim",q>=0)});document.getElementById("sg").disabled=pick.length<n};
+   bs.forEach((b,j)=>b.onclick=()=>{if(answered||pick.includes(j))return;pick.push(j);upd()});
+   document.getElementById("sb").onclick=()=>{pick.pop();upd()};
+   document.getElementById("sg").onclick=()=>{if(answered||pick.length<n)return;answered=true;conn.send({t:"ans",idx:d.idx,text:pick.map(j=>d.seq[j].l).join("")});onMsg(Object.assign({},cur,{answered:true,local:true}))}}
   const of=document.getElementById("of");if(of)of.onsubmit=e=>{e.preventDefault();const v=document.getElementById("ot").value.trim();if(!v||answered)return;answered=true;conn.send({t:"ans",idx:d.idx,text:v});onMsg(Object.assign({},cur,{answered:true,local:true}))};
   }
  if(d.t==="closed"&&cur&&!answered){clearInterval(tick);view(`<div class="center"><div class="big">⏱</div><p class="qt">Čas vypršel</p><p class="note">Čekáme na vyhodnocení…</p></div>`)}

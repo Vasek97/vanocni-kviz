@@ -99,10 +99,15 @@ let G=ls.get("vk-host")||{};
 G=Object.assign({code:null,settings:{time:20,speed:true,img:true},players:[],cur:-1,phase:"lobby",ans:{},qStart:null,extra:0,closed:false,revealed:[],title:null},G);
 const save=()=>ls.set("vk-host",G);
 
+function seqOf(x){if(!x||x.type!=="Seřaď chronologicky")return null;const it=(x.ord||[]).map(t=>String(t==null?"":t).trim()).filter(Boolean);if(it.length<2)return null;
+ let h=7;for(const c of String(x.id||"")+"seq")h=(h*31+c.charCodeAt(0))%2147483647;let s=h||7;const r=()=>(s=s*16807%2147483647)/2147483647;
+ const ix=it.map((_,i)=>i);for(let i=ix.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[ix[i],ix[j]]=[ix[j],ix[i]]}if(ix.every((v,i)=>v===i))ix.push(ix.shift());
+ const items=ix.map((k,p)=>({l:"ABCDEF"[p],t:it[k],k}));return{items:items.map(o=>({l:o.l,t:o.t})),ans:it.map((_,k)=>items.find(o=>o.k===k).l).join("")}}
+const seqNorm=v=>String(v||"").toUpperCase().replace(/[^A-F]/g,"");
 function prep(D){QZ=D;TJ=String(D.tajenka||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z]/g,"");
  const AB="ABCDEFGHIJKLMNOPRSTUVZ";const hash=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%2147483647;return h||7};
  QS=(D.qs||[]).filter(x=>String(x.q||"").trim()&&String(x.a||"").trim()).sort((p,q)=>(p.n||0)-(q.n||0)).map(x=>Object.assign({},x));let k=0;
- QS.forEach(x=>{const ws=(x.w||[]).filter(w=>String(w||"").trim());x.choice=CH.includes(x.type)&&(x.type==="Pravda / lež"||ws.length>0);if(!x.choice)return;
+ QS.forEach(x=>{const ws=(x.w||[]).filter(w=>String(w||"").trim());x.choice=CH.includes(x.type)&&(x.type==="Pravda / lež"||ws.length>0);x.seq=seqOf(x);if(!x.choice)return;
   let s=hash(x.id);const r=()=>(s=s*16807%2147483647)/2147483647;x.ti=k<TJ.length?k:-1;const L=k<TJ.length?TJ[k]:AB[Math.floor(r()*AB.length)];k++;
   let o=x.type==="Pravda / lež"?["Pravda","Lež"].map(t=>({t,ok:t===x.a})):[{t:x.a,ok:true}].concat(ws.map(t=>({t})));
   if(x.type!=="Pravda / lež")for(let i=o.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]]}
@@ -131,10 +136,10 @@ function stateFor(pid){const p=G.players.find(p=>p.pid===pid);const base={title:
  if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off).map(p=>p.name)});
  if(!p)return null;const x=QS[G.cur],R=ranks(),me=R.find(r=>r.p.pid===pid);
  if(G.phase==="q"){const m=x.media,im=m&&m.kind!=="video"&&G.settings.img?media(x):null;const dur=G.settings.time*1000;
-  return Object.assign(base,{t:"q",idx:G.cur,total:QS.length,type:x.type,text:x.q,emoji:x.emoji||"",opts:x.choice?x.o.map(o=>({l:o.l,t:o.t})):null,
+  return Object.assign(base,{t:"q",idx:G.cur,total:QS.length,type:x.type,text:x.q,emoji:x.emoji||"",opts:x.choice?x.o.map(o=>({l:o.l,t:o.t})):null,seq:x.seq?x.seq.items:null,
    dur:G.qStart&&dur?dur+G.extra*1000:0,remain:G.qStart&&dur?Math.max(0,remain()):0,img:im,zoom:x.type==="Fotka zblízka"?(m.zoom||1):1,fx:m&&m.fx,fy:m&&m.fy,video:!!(m&&m.kind==="video"),wait:!!(m&&m.kind==="video"&&!G.qStart),answered:!!(G.ans[G.cur]||{})[pid]})}
  if(G.phase==="reveal"){const a=(G.ans[G.cur]||{})[pid];const m=x.media,im=m&&m.kind!=="video"&&G.settings.img?media(x):null;
-  return Object.assign(base,{t:"reveal",correct:x.a,letter:x.choice?x.L:"",img:im,you:{ok:!!(a&&a.ok),pts:a?a.pts:0,rank:me&&me.rank,of:G.players.length}})}
+  return Object.assign(base,{t:"reveal",correct:x.seq?x.seq.ans.split("").join(" ")+" · "+x.a:x.a,letter:x.choice?x.L:"",img:im,you:{ok:!!(a&&a.ok),pts:a?a.pts:0,rank:me&&me.rank,of:G.players.length}})}
  if(G.phase==="board"){const s=[...G.players].sort((a,b)=>b.score-a.score);const i=s.findIndex(q=>q.pid===pid);const ah=i>0?s.slice(0,i).reverse().find(q=>q.score>p.score):null;
   return Object.assign(base,{t:"board",you:{rank:me&&me.rank,score:p&&p.score},ahead:ah?{name:ah.name,diff:ah.score-p.score}:null})}
  if(G.phase==="final")return Object.assign(base,{t:"final",you:{rank:me&&me.rank,score:p&&p.score}})}
@@ -146,7 +151,7 @@ const remain=()=>G.qStart?G.settings.time*1000+G.extra*1000-(Date.now()-G.qStart
 const active=()=>G.players.filter(p=>!p.off);
 function onAnswer(pid,d){if(G.phase!=="q"||G.closed||d.idx!==G.cur)return;const x=QS[G.cur];G.ans[G.cur]=G.ans[G.cur]||{};if(G.ans[G.cur][pid])return;
  const ms=G.qStart?Date.now()-G.qStart:0;const a={ms};
- if(x.choice){const j=+d.j;if(!(j>=0&&j<x.o.length))return;a.j=j;a.ok=!!x.o[j].ok;a.pts=a.ok?pts(ms):0}else{a.text=String(d.text||"").slice(0,80);a.ok=autoCheck(x.type,a.text,x.a);a.pts=a.ok?1000:0;a.auto=true}
+ if(x.choice){const j=+d.j;if(!(j>=0&&j<x.o.length))return;a.j=j;a.ok=!!x.o[j].ok;a.pts=a.ok?pts(ms):0}else if(x.seq){a.text=seqNorm(d.text).slice(0,6);a.ok=a.text===x.seq.ans;a.pts=a.ok?1000:0;a.auto=true}else{a.text=String(d.text||"").slice(0,80);a.ok=autoCheck(x.type,a.text,x.a);a.pts=a.ok?1000:0;a.auto=true}
  G.ans[G.cur][pid]=a;save();
  if(active().every(p=>G.ans[G.cur][p.pid]))closeQ();else render()}
 function pts(ms){const dur=(G.settings.time+G.extra)*1000;if(!G.settings.speed||!dur)return 1000;return Math.round(500+500*Math.max(0,1-ms/dur))}
@@ -201,10 +206,11 @@ function renderQ(){const x=QS[G.cur],rv=G.phase==="reveal",m=x.media,src=media(x
   else md=`<div class="mz"><img id="qi" alt="" src="${esc(src)}" style="transform-origin:${+m.fx||50}% ${+m.fy||50}%;transform:scale(${x.type==="Fotka zblízka"&&!rv?(+m.zoom||1):1})"></div>`}
  const right=`<div><div class="qtype">${esc(x.type)}${x.month?" · "+esc(x.month):""}</div><p class="qtext">${esc(x.q)}</p>${x.emoji?`<div class="emo">${esc(x.emoji)}</div>`:""}
   ${x.choice?`<div class="tiles">${x.o.map((o,j)=>`<div class="tile k${j%4}${rv?(o.ok?" win":" dim"):""}"><b>${esc(o.l)}</b><span>${esc(o.t)}</span>${rv?`<i>${counts[j]}</i>`:""}</div>`).join("")}</div>`:
+  x.seq?`<div class="tiles">${(rv?x.seq.ans.split("").map(l=>x.seq.items.find(o=>o.l===l)):x.seq.items).map((o,j)=>`<div class="tile k${j%4}${rv?" win":""}"><b>${esc(o.l)}</b><span>${rv?(j+1)+". ":""}${esc(o.t)}</span></div>`).join("")}</div><p class="note" style="font-size:18px">${rv?"Správné pořadí: <b>"+esc(x.seq.ans.split("").join(" "))+"</b>":"Seřaďte v mobilech od nejdřívějšího po nejpozdější."}</p>`:
   rv?`<div class="tile k3" style="font-size:clamp(20px,2.4vw,34px)">${esc(x.a)}</div>`:`<p class="note" style="font-size:18px">Pište odpovědi do mobilů.</p>`}
   ${rv?`<div style="margin-top:14px">${tajHTML()}</div>`:""}</div>`;
  const needManual=G.closed||rv;const manual=G.players.filter(p=>p.off||(!x.choice&&ans[p.pid]));
- const manualHTML=needManual&&manual.length?`<div class="card"><h2 style="margin:0 0 8px;font-size:24px">${x.choice?"Hráči bez mobilu":"Odpovědi hráčů"} <span class="secret">· body jsem dal automaticky, ťuknutím je opravíš</span></h2><div class="answers">${G.players.filter(p=>p.off||!x.choice).map(p=>{const a=ans[p.pid];return`<div class="arow"><span class="who">${esc(p.name)}</span><span class="what">${p.off?"":esc(a?a.text:"bez odpovědi")}</span><button data-t="${esc(p.pid)}" class="${a&&a.ok?"yes":""}">${a&&a.ok?(a.closest?"✓ Nejblíž":"✓ Bod"):"Bod?"}</button></div>`}).join("")}</div>${!x.choice&&!rv?`<p class="secret" style="margin-top:8px">Správně: <span id="sec" class="hidden">${esc(x.a)}</span> <a href="#" id="peek">ukázat jen mně</a></p>`:""}</div>`:"";
+ const manualHTML=needManual&&manual.length?`<div class="card"><h2 style="margin:0 0 8px;font-size:24px">${x.choice?"Hráči bez mobilu":"Odpovědi hráčů"} <span class="secret">· body jsem dal automaticky, ťuknutím je opravíš</span></h2><div class="answers">${G.players.filter(p=>p.off||!x.choice).map(p=>{const a=ans[p.pid];return`<div class="arow"><span class="who">${esc(p.name)}</span><span class="what">${p.off?"":esc(a?a.text:"bez odpovědi")}</span><button data-t="${esc(p.pid)}" class="${a&&a.ok?"yes":""}">${a&&a.ok?(a.closest?"✓ Nejblíž":"✓ Bod"):"Bod?"}</button></div>`}).join("")}</div>${!x.choice&&!rv?`<p class="secret" style="margin-top:8px">Správně: <span id="sec" class="hidden">${esc(x.seq?x.seq.ans.split("").join(" "):x.a)}</span> <a href="#" id="peek">ukázat jen mně</a></p>`:""}</div>`:"";
  $("m").innerHTML=`<div class="stage${md?"":" nomedia"}">${md?`<div>${md}</div>`:""}${right}</div>${manualHTML}`;
  const answered=active().filter(p=>ans[p.pid]).length;
  const chips=`<span class="info">${G.players.filter(p=>!p.off).map(p=>`<span class="chip ${ans[p.pid]?"on":""}" style="padding:4px 12px;margin:2px">${esc(p.name)}</span>`).join("")}</span>`;
