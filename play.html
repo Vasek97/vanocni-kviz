@@ -30,6 +30,7 @@ textarea.inp{font:inherit;resize:vertical}
 main.solo{padding:0;max-width:none}main.solo iframe{flex:1;width:100%;border:0;min-height:calc(100svh - 60px);display:block}
 .kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px}.kd{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border:2px solid var(--line);border-radius:14px;background:var(--card,#fff);font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:inherit}.kd span{font-size:24px}.kd.on{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent)}
 .qlab{display:flex;justify-content:space-between;align-items:center;gap:8px}.tip{border:0;background:var(--gold);color:#14231d;font:inherit;font-weight:800;border-radius:99px;padding:6px 12px;cursor:pointer}
+.nchips{display:flex;flex-wrap:wrap;gap:6px}.nc{border:2px solid var(--line);background:var(--card,#fff);border-radius:99px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;color:inherit}.nc.on{border-color:var(--red)}
 .mq{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:left}.mq button{border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--red)}
 .ok{color:var(--ok)}.no{color:var(--red)}
 </style></head><body>
@@ -104,15 +105,16 @@ const TIPS={kdo:["Kdo z nás by nejspíš usnul u štědrovečerní večeře?","
  kolik:["Kolik kousků cukroví sním na Štědrý den?","Kolik minut mi trvá zabalit jeden dárek?","Kolikrát za den otevřu lednici?","Kolik hodin bych dokázal/a nespat?","Kolik mi bylo let, když jsem přestal/a věřit na Ježíška?","Kolik párů ponožek mám v šuplíku?"],
  rekl:["Ještě pět minut a jdu.","To jsem přece říkal/a!","Kdo mi snědl moje cukroví?","Tohle už je opravdu poslední kousek.","Já nic, já muzikant.","Kde mám zase klíče?","Za mých mladých let…"]};
 const KL={kdo:["Otázka na někoho z vás","Kdo to je?","Špatné možnosti doplním z ostatních hráčů."],tf:["Tvrzení o tobě","Je to pravda?","Ostatní hádají, jestli to je pravda."],abcd:["Otázka o tobě","Správná odpověď","Když nevyplníš špatné možnosti, ostatní budou odpověď psát."],kolik:["Otázka, odpovědí je číslo","Správné číslo","Body dostane, kdo se trefí nejblíž."],rekl:["Hláška","Kdo to říká?","Špatné možnosti doplním z ostatních hráčů."]};
-function nameOpts(d,sel){const ns=(d.names||[]).slice();if(!ns.includes(name))ns.unshift(name);return ns.map(n=>`<option${n===sel?" selected":""}>${esc(n)}</option>`).join("")}
+function nameChips(d){const ns=(d.names||[]).slice();if(!ns.includes(name))ns.unshift(name);return ns.map(n=>`<button type="button" class="nc" data-n="${esc(n)}">${esc(n)}</button>`).join("")}
+function bindChips(){m.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{const pa=document.getElementById("pa");if(pa){pa.value=b.dataset.n;m.querySelectorAll("[data-n]").forEach(x=>x.classList.toggle("on",x===b))}})}
 function drawForm(d){const f=document.getElementById("pqf");if(!f)return;const old=document.getElementById("pq");const keep=old?old.value:"";const L=KL[pk];
- let ans;if(pk==="kdo"||pk==="rekl")ans=`<select class="inp" id="pa">${nameOpts(d)}</select>`;
+ let ans;if(pk==="kdo"||pk==="rekl")ans=`<input class="inp" id="pa" maxlength="40" autocomplete="off" placeholder="Napiš jméno, nebo ťukni níž"><div class="nchips" id="nch">${nameChips(d)}</div>`;
  else if(pk==="tf")ans=`<select class="inp" id="pa"><option>Pravda</option><option>Lež</option></select>`;
  else if(pk==="kolik")ans=`<input class="inp" id="pa" inputmode="decimal" maxlength="20" autocomplete="off" placeholder="Třeba 12">`;
  else ans=`<input class="inp" id="pa" maxlength="160" autocomplete="off"><label style="font-weight:800">Špatné možnosti <span class="note">(nepovinné)</span></label><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 1"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 2"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 3">`;
  f.innerHTML=`<div class="qlab"><label for="pq" style="font-weight:800">${L[0]}</label><button type="button" class="tip" id="tip">🎲 Napověz</button></div><textarea class="inp" id="pq" rows="2" maxlength="160"></textarea>
   <label for="pa" style="font-weight:800">${L[1]}</label>${ans}<p class="note" style="margin:0">${L[2]}</p><button class="btn">Přidat otázku</button><p class="no" id="pe"></p>`;
- const pq=document.getElementById("pq");pq.value=keep;pq.placeholder=TIPS[pk][0];
+ const pq=document.getElementById("pq");pq.value=keep;pq.placeholder=TIPS[pk][0];bindChips();
  document.getElementById("tip").onclick=()=>{const T=TIPS[pk];tipI[pk]=((tipI[pk]??Math.floor(Math.random()*T.length))+1)%T.length;pq.value=T[tipI[pk]]};
  f.onsubmit=e=>{e.preventDefault();const q=pq.value.trim(),a=document.getElementById("pa").value.trim();
   if(!q||!a){document.getElementById("pe").textContent="Vyplň otázku i odpověď.";return}
@@ -142,7 +144,7 @@ async function startSolo(D){soloOn=true;view(`<div class="center"><p class="note
  catch(e){soloOn=false;view(`<div class="center"><p class="no">Kvíz se nepodařilo načíst.</p><button class="btn" id="rt">Zpět na výběr</button></div>`);document.getElementById("rt").onclick=()=>pickMode(null)}}
 function lobby(d){cur=null;const N=d.pqN||0,mine=d.mine||[];const pl=`Ve hře: ${d.players.map(esc).join(", ")}`;
  const key=[mine.length,N,d.mode,d.modeName,name,editName].join("|");
- if(lastKey===key&&document.getElementById("pl")){document.getElementById("pl").innerHTML=pl;const pa=document.getElementById("pa");if(pa&&pa.tagName==="SELECT"&&(pk==="kdo"||pk==="rekl")){const v=pa.value;pa.innerHTML=nameOpts(d,v)}return}
+ if(lastKey===key&&document.getElementById("pl")){document.getElementById("pl").innerHTML=pl;const nch=document.getElementById("nch");if(nch){nch.innerHTML=nameChips(d);bindChips()}return}
  lastKey=key;
  soloOff();const me=meRow();
  const mode=`<div class="mode"><span class="note">Hraje se</span><b>${esc(d.modeName||"Kvíz")}</b><button class="lk" id="chg">Změnit hru</button></div>`;
