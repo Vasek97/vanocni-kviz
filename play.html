@@ -28,6 +28,8 @@ textarea.inp{font:inherit;resize:vertical}
 .lk{background:none;border:0;color:#cfe3d7;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;margin-top:4px}
 .bk{background:#ffffff26;color:#fff;border:0;border-radius:99px;padding:6px 12px;font:inherit;font-weight:800;cursor:pointer}
 main.solo{padding:0;max-width:none}main.solo iframe{flex:1;width:100%;border:0;min-height:calc(100svh - 60px);display:block}
+.kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px}.kd{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border:2px solid var(--line);border-radius:14px;background:var(--card,#fff);font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:inherit}.kd span{font-size:24px}.kd.on{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent)}
+.qlab{display:flex;justify-content:space-between;align-items:center;gap:8px}.tip{border:0;background:var(--gold);color:#14231d;font:inherit;font-weight:800;border-radius:99px;padding:6px 12px;cursor:pointer}
 .mq{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:left}.mq button{border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--red)}
 .ok{color:var(--ok)}.no{color:var(--red)}
 </style></head><body>
@@ -94,7 +96,28 @@ function onMsg(d){if(!d||!d.t)return;
  if(d.t==="board"){const y=d.you||{};view(`<div class="center"><p class="note">Průběžné pořadí</p><div class="big">${y.rank||"–"}.</div><p class="qt">${y.score||0} bodů</p>${d.ahead?`<p class="note">Před tebou je ${esc(d.ahead.name)}, ztrácíš ${d.ahead.diff} bodů.</p>`:y.rank===1?`<p class="note">Vedeš!</p>`:""}</div>`)}
  if(d.t==="final"){const y=d.you||{};view(`<div class="center"><div class="big">${y.rank===1?"🏆":y.rank===2?"🥈":y.rank===3?"🥉":"🎄"}</div><h2 style="margin:0;font-size:34px">${y.rank}. místo</h2><p class="qt">${y.score} bodů</p><p class="note">Veselé Vánoce!</p></div>`)}
 }
-let lastKey="",editName=false,soloOn=false;
+let lastKey="",editName=false,soloOn=false,pk="kdo",tipI={};
+const PK=[["kdo","👥","Kdo z nás?"],["tf","🤥","Pravda, nebo lež?"],["abcd","🙋","Hádej o mně"],["kolik","🔢","Kolik?"],["rekl","💬","Kdo to řekl?"]];
+const TIPS={kdo:["Kdo z nás by nejspíš usnul u štědrovečerní večeře?","Kdo z nás nejdéle balí jeden dárek?","Kdo z nás by se ztratil i s navigací?","Kdo z nás sní nejvíc cukroví, když se nikdo nedívá?","Kdo z nás by vyhrál soutěž v nejhorším tanci?","Kdo z nás nejčastěji hledá brýle, které má na hlavě?","Kdo z nás by nejkratší dobu vydržel bez mobilu?","Kdo z nás nejhlasitěji chrápe?","Kdo z nás by se jako první rozbrečel u pohádky?","Kdo z nás by omylem snědl jídlo pro psa?"],
+ tf:["Jednou jsem omylem dal/a do vánočky sůl místo cukru.","Jako dítě jsem věřil/a, že Ježíšek bydlí v lustru.","Už jsem jednou rozbil/a ozdobu a svedl/a to na kočku.","Nikdy v životě jsem nedojedl/a celého kapra.","Umím zazpívat celou Rybovu mši.","Dárek od loňska mám pořád nerozbalený.","Jednou jsem usnul/a v kině uprostřed filmu."],
+ abcd:["Čím jsem chtěl/a být jako malý/á?","Jaký je můj nejhorší zlozvyk?","Co bych si vzal/a s sebou na pustý ostrov?","Jaké jídlo bych nikdy nesnědl/a?","Co dělám jako první po probuzení?","Jaká je moje nejtrapnější historka z dovolené?","Který dárek mě nejvíc potěšil?"],
+ kolik:["Kolik kousků cukroví sním na Štědrý den?","Kolik minut mi trvá zabalit jeden dárek?","Kolikrát za den otevřu lednici?","Kolik hodin bych dokázal/a nespat?","Kolik mi bylo let, když jsem přestal/a věřit na Ježíška?","Kolik párů ponožek mám v šuplíku?"],
+ rekl:["Ještě pět minut a jdu.","To jsem přece říkal/a!","Kdo mi snědl moje cukroví?","Tohle už je opravdu poslední kousek.","Já nic, já muzikant.","Kde mám zase klíče?","Za mých mladých let…"]};
+const KL={kdo:["Otázka na někoho z vás","Kdo to je?","Špatné možnosti doplním z ostatních hráčů."],tf:["Tvrzení o tobě","Je to pravda?","Ostatní hádají, jestli to je pravda."],abcd:["Otázka o tobě","Správná odpověď","Když nevyplníš špatné možnosti, ostatní budou odpověď psát."],kolik:["Otázka, odpovědí je číslo","Správné číslo","Body dostane, kdo se trefí nejblíž."],rekl:["Hláška","Kdo to říká?","Špatné možnosti doplním z ostatních hráčů."]};
+function nameOpts(d,sel){const ns=(d.names||[]).slice();if(!ns.includes(name))ns.unshift(name);return ns.map(n=>`<option${n===sel?" selected":""}>${esc(n)}</option>`).join("")}
+function drawForm(d){const f=document.getElementById("pqf");if(!f)return;const old=document.getElementById("pq");const keep=old?old.value:"";const L=KL[pk];
+ let ans;if(pk==="kdo"||pk==="rekl")ans=`<select class="inp" id="pa">${nameOpts(d)}</select>`;
+ else if(pk==="tf")ans=`<select class="inp" id="pa"><option>Pravda</option><option>Lež</option></select>`;
+ else if(pk==="kolik")ans=`<input class="inp" id="pa" inputmode="decimal" maxlength="20" autocomplete="off" placeholder="Třeba 12">`;
+ else ans=`<input class="inp" id="pa" maxlength="160" autocomplete="off"><label style="font-weight:800">Špatné možnosti <span class="note">(nepovinné)</span></label><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 1"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 2"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 3">`;
+ f.innerHTML=`<div class="qlab"><label for="pq" style="font-weight:800">${L[0]}</label><button type="button" class="tip" id="tip">🎲 Napověz</button></div><textarea class="inp" id="pq" rows="2" maxlength="160"></textarea>
+  <label for="pa" style="font-weight:800">${L[1]}</label>${ans}<p class="note" style="margin:0">${L[2]}</p><button class="btn">Přidat otázku</button><p class="no" id="pe"></p>`;
+ const pq=document.getElementById("pq");pq.value=keep;pq.placeholder=TIPS[pk][0];
+ document.getElementById("tip").onclick=()=>{const T=TIPS[pk];tipI[pk]=((tipI[pk]??Math.floor(Math.random()*T.length))+1)%T.length;pq.value=T[tipI[pk]]};
+ f.onsubmit=e=>{e.preventDefault();const q=pq.value.trim(),a=document.getElementById("pa").value.trim();
+  if(!q||!a){document.getElementById("pe").textContent="Vyplň otázku i odpověď.";return}
+  if(pk==="kolik"&&!/\d/.test(a)){document.getElementById("pe").textContent="Odpověď musí být číslo.";return}
+  const w=[...f.querySelectorAll(".pw")].map(i=>i.value.trim()).filter(Boolean);conn.send({t:"addq",kind:pk,q,a,w});const bt=f.querySelector(".btn");bt.disabled=true;bt.textContent="Odesílám…"}}
 function reconnectQuiet(){try{const c=peer.connect("vkviz-"+ROOM,{reliable:true});c.on("open",()=>{conn=c;c.send({t:"join",pid,name,mode:"solo"})});c.on("data",d=>{if(d&&(d.t==="choose"))onMsg(d)});c.on("close",()=>setTimeout(reconnectQuiet,4000))}catch(e){setTimeout(reconnectQuiet,4000)}}
 function meRow(){return editName?`<form id="nf" class="nmrow"><input class="inp" id="nn" maxlength="20" value="${esc(name)}" autocomplete="off" aria-label="Jméno"><button class="btn">Uložit</button></form>`:
   `<div class="nmrow"><span>Hraješ jako <b>${esc(name)}</b></span><button class="btn sec" id="ne" style="flex:0 0 auto">✎ Změnit jméno</button></div>`}
@@ -116,21 +139,16 @@ async function startSolo(D){soloOn=true;view(`<div class="center"><p class="note
  catch(e){soloOn=false;view(`<div class="center"><p class="no">Kvíz se nepodařilo načíst.</p><button class="btn" id="rt">Zpět na výběr</button></div>`);document.getElementById("rt").onclick=()=>pickMode(null)}}
 function lobby(d){cur=null;const N=d.pqN||0,mine=d.mine||[];const pl=`Ve hře: ${d.players.map(esc).join(", ")}`;
  const key=[mine.length,N,d.mode,d.modeName,name,editName].join("|");
- if(lastKey===key&&document.getElementById("pl")){document.getElementById("pl").innerHTML=pl;return}
+ if(lastKey===key&&document.getElementById("pl")){document.getElementById("pl").innerHTML=pl;const pa=document.getElementById("pa");if(pa&&pa.tagName==="SELECT"&&(pk==="kdo"||pk==="rekl")){const v=pa.value;pa.innerHTML=nameOpts(d,v)}return}
  lastKey=key;
  soloOff();const me=meRow();
  const mode=`<div class="mode"><span class="note">Hraje se</span><b>${esc(d.modeName||"Kvíz")}</b><button class="lk" id="chg">Změnit hru</button></div>`;
  const list=mine.length?`<div style="display:grid;gap:6px;width:100%">${mine.map((q,i)=>`<div class="mq"><span>${i+1}. ${esc(q.q)}</span><button data-del="${esc(q.id)}" aria-label="Smazat">×</button></div>`).join("")}</div>`:"";
  if(N&&mine.length<N){view(`<div style="display:grid;gap:10px">${me}${mode}<h2 style="margin:6px 0 0;font-size:26px">Vymysli otázku ${mine.length+1} z ${N}</h2>
-  <p class="note" style="margin:0">Tvoje otázky se zamíchají do hry. Na své vlastní pak neodpovídáš.</p>${list}
-  <form id="pqf" style="display:grid;gap:8px"><label for="pq" style="font-weight:800">Otázka</label><textarea class="inp" id="pq" rows="2" maxlength="160" placeholder="Třeba: Kam jsme jeli v létě na dovolenou?"></textarea>
-  <label for="pa" style="font-weight:800">Správná odpověď</label><input class="inp" id="pa" maxlength="160" autocomplete="off">
-  <label style="font-weight:800">Špatné možnosti <span class="note">(nepovinné)</span></label><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 1"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 2"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 3">
-  <p class="note" style="margin:0">Když špatné nevyplníš, ostatní budou odpověď psát.</p><button class="btn">Přidat otázku</button><p class="no" id="pe"></p></form>
-  <p class="note" id="pl">${pl}</p></div>`);
-  document.getElementById("pqf").onsubmit=e=>{e.preventDefault();const q=document.getElementById("pq").value.trim(),a=document.getElementById("pa").value.trim();
-   if(!q||!a){document.getElementById("pe").textContent="Vyplň otázku i správnou odpověď.";return}
-   const w=[...m.querySelectorAll(".pw")].map(i=>i.value.trim()).filter(Boolean);conn.send({t:"addq",q,a,w});e.target.querySelector(".btn").disabled=true;e.target.querySelector(".btn").textContent="Odesílám…"}}
+  <p class="note" style="margin:0">Vyber typ a klidně si nech napovědět 🎲. Tvoje otázky se zamíchají do hry, na své neodpovídáš.</p>${list}
+  <div class="kinds">${PK.map(([k,i,t])=>`<button type="button" class="kd${k===pk?" on":""}" data-k="${k}"><span>${i}</span>${t}</button>`).join("")}</div>
+  <form id="pqf" style="display:grid;gap:8px"></form><p class="note" id="pl">${pl}</p></div>`);
+  drawForm(d);m.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{pk=b.dataset.k;m.querySelectorAll("[data-k]").forEach(x=>x.classList.toggle("on",x===b));drawForm(d)})}
  else view(`<div style="display:grid;gap:12px">${me}${mode}<div class="center" style="gap:10px"><div class="big">🎄</div>${N?`<p class="qt">Máš hotovo ${mine.length} z ${N} otázek 👍</p>${list}`:""}<p class="note">Čekáme, až moderátor spustí hru.</p><p class="note" id="pl">${pl}</p></div></div>`);
  m.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{conn.send({t:"delq",id:b.dataset.del})});
  bindMe(()=>{lastKey="";lobby(d)});const cg=document.getElementById("chg");if(cg)cg.onclick=()=>pickMode(null)}
