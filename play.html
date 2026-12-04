@@ -43,7 +43,7 @@ const m=document.getElementById("m"),sc=document.getElementById("sc");
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let pid=ls.get("vk-pid-"+ROOM);if(!pid){pid=Math.random().toString(36).slice(2,12);ls.set("vk-pid-"+ROOM,pid)}
-let qEnd=0,name=ls.get("vk-name")||"",conn=null,peer=null,joined=false,cur=null,tick=null,answered=false;
+let gone=false,everJoined=false,qEnd=0,name=ls.get("vk-name")||"",conn=null,peer=null,joined=false,cur=null,tick=null,answered=false;
 const view=h=>{m.innerHTML=h};
 function askName(err){view(`<div class="center"><h1 class="disp" style="font-size:40px;margin:0">Vánoční kvíz</h1>${ROOM?`<p class="note">Místnost ${esc(ROOM)}</p>`:""}
  <form id="f" style="width:100%;display:grid;gap:10px"><label for="nm" style="font-weight:800">Jak se jmenuješ?</label><input class="inp" id="nm" maxlength="20" value="${esc(name)}" autocomplete="off" placeholder="Jméno nebo přezdívka">
@@ -52,22 +52,28 @@ function askName(err){view(`<div class="center"><h1 class="disp" style="font-siz
  document.getElementById("f").onsubmit=e=>{e.preventDefault();const n=document.getElementById("nm").value.trim();if(!n)return;if(n!==name){pid=Math.random().toString(36).slice(2,12);ls.set("vk-pid-"+ROOM,pid);ls.set("vk-mode-"+ROOM,"")}name=n;ls.set("vk-name",n);
   const rc=document.getElementById("rc");if(rc){const c=rc.value.trim().toUpperCase();if(!c)return;location.search="?r="+encodeURIComponent(c)+(MOCK?"&mock=1":"");return}connect()}}
 function connect(){view(`<div class="center"><p class="note">Připojuji se k moderátorovi…</p></div>`);
- if(!peer){peer=new Peer();peer.on("error",e=>{if(e&&e.type==="peer-unavailable")view(`<div class="center"><p class="no">Místnost ${esc(ROOM)} nenalezena.</p><p class="note">Zkontroluj kód nebo počkej, až moderátor otevře hru.</p><button class="btn" id="rt">Zkusit znovu</button></div>`),document.getElementById("rt").onclick=connect});peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}})}
+ if(!peer){peer=new Peer();peer.on("error",e=>{if(e&&e.type==="peer-unavailable"&&!gone){if(soloOn)return;view(`<div class="center"><p class="no">${everJoined?"Moderátor je odpojený.":`Místnost ${esc(ROOM)} nenalezena.`}</p><p class="note">${everJoined?"Zkouším se připojit znovu…":"Zkontroluj kód nebo počkej, až moderátor otevře hru."}</p><button class="btn" id="rt">Zkusit znovu</button></div>`);document.getElementById("rt").onclick=connect;if(everJoined){clearTimeout(window.__rt);window.__rt=setTimeout(()=>{if(document.getElementById("rt"))connect()},4000)}}});peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}})}
  const go=()=>{conn=peer.connect("vkviz-"+ROOM,{reliable:true});
   conn.on("open",()=>{conn.send({t:"join",pid,name,mode:ls.get("vk-mode-"+ROOM)||""})});
-  conn.on("data",onMsg);
-  conn.on("close",()=>{joined=false;if(!soloOn)view(`<div class="center"><p class="note">Spojení se přerušilo, připojuji znovu…</p></div>`);setTimeout(()=>soloOn?reconnectQuiet():connect(),2000)})};
+  const c=conn;lastMsg=Date.now();
+  c.on("data",d=>{if(c!==conn)return;lastMsg=Date.now();if(d&&d.t==="ping")return;onMsg(d)});
+  c.on("close",()=>{if(c!==conn)return;joined=false;if(gone)return;if(!soloOn)view(`<div class="center"><p class="note">Spojení se přerušilo, připojuji znovu…</p></div>`);setTimeout(()=>soloOn?reconnectQuiet():connect(),2000)})};
  if(peer.open||peer.id&&MOCK)go();else peer.on("open",go)}
+let lastMsg=Date.now(),PEND=null,PEND_T=null;const loadMsg=()=>view(`<div class="center"><p class="note">Načítám kvíz… fotky ${PEND.n-PEND.need.size} z ${PEND.n}</p></div>`);const tx=m=>{try{if(conn)conn.send(m)}catch(e){}};
+// hlídač spojení: moderátor posílá každé 3 s ping; když 10 s nic nepřijde (např. moderátor obnovil stránku), připojíme se znovu
+setInterval(()=>{if(joined&&!gone&&!soloOn&&conn&&Date.now()-lastMsg>10000){joined=false;const c=conn;conn=null;try{c.close()}catch(e){}connect()}},2000);
 function timer(remain,dur){clearInterval(tick);const el=document.getElementById("tm");if(!el||!dur)return;const end=qEnd;
  const f=()=>{const r=Math.max(0,end-Date.now());el.style.width=(r/dur*100)+"%";const s=document.getElementById("ts");if(s)s.textContent=Math.ceil(r/1000)+" s";if(r<=0)clearInterval(tick)};f();tick=setInterval(f,200)}
 function onMsg(d){if(!d||!d.t)return;
  if(d.title)document.getElementById("ttl").textContent=d.title;
  if(d.score!=null&&!soloOn)sc.textContent=d.score+" b.";
- if(d.t==="choose"){chooser(d);return}
- if(d.t==="quiz"){if(!soloOn)startSolo(d);return}
- if(d.t==="solo"){if(!soloOn)view(`<div class="center"><p class="note">Načítám kvíz…</p></div>`);return}
- if(d.t==="hello"){joined=true;hm.hidden=false}
- if(d.t==="kicked"){view(`<div class="center"><p class="note">Moderátor tě odebral ze hry.</p></div>`);conn.close=()=>{};return}
+ if(d.t==="choose"){PEND=null;clearTimeout(PEND_T);chooser(d);return}
+ if(d.t==="quiz"){if(soloOn)return;const need=d.need||[];if(!need.length){startSolo(d);return}PEND={D:d,need:new Set(need),n:need.length};clearTimeout(PEND_T);PEND_T=setTimeout(()=>{if(PEND){const D=PEND.D;PEND=null;startSolo(D)}},30000);loadMsg();return}
+ if(d.t==="blob"){if(!PEND||!PEND.need.has(d.id))return;PEND.D.blobs[d.id]=d.data;PEND.need.delete(d.id);if(!PEND.need.size){clearTimeout(PEND_T);const D=PEND.D;PEND=null;startSolo(D)}else loadMsg();return}
+ if(d.t==="solo"){if(!soloOn&&!PEND)view(`<div class="center"><p class="note">Načítám kvíz…</p></div>`);return}
+ if(d.t==="hello"){joined=true;everJoined=true;hm.hidden=false}
+ if(d.t==="kicked"){gone=true;soloOff();hm.hidden=true;view(`<div class="center"><div class="big">👋</div><p class="qt">Moderátor tě odebral ze hry.</p><p class="note">Tvoje otázky se smazaly. Můžeš se připojit znovu.</p><button class="btn" id="rj">Připojit znovu</button></div>`);try{conn.close()}catch(e){}document.getElementById("rj").onclick=()=>location.reload();return}
+ if(d.t==="qerr"){const pe=document.getElementById("pe");if(pe)pe.textContent=d.msg||"Otázku se nepodařilo přidat.";const bt=document.querySelector("#pqf .btn");if(bt){bt.disabled=false;bt.textContent="Přidat otázku"}return}
  if(d.t==="lobby")lobby(d);
  if(d.t==="q"){if(!d.local){qEnd=d.dur?Date.now()+(d.remain||0):0;cur=d;answered=!!d.answered}
   let h=`<div class="qhead"><span class="tbadge">${esc(d.type)}</span><span class="note"><b>${d.idx+1}/${d.total}</b>${d.dur?` · <span id="ts"></span>`:""}</span></div>${d.dur?`<div class="timer"><i id="tm"></i></div>`:""}`;
@@ -81,13 +87,13 @@ function onMsg(d){if(!d||!d.t)return;
   else if(d.seq)h+=`<p class="note" style="margin:0">Ťukej od nejdřívější po nejpozdější.</p><div class="tiles">${d.seq.map((o,j)=>`<button class="tile k${j%4}" data-s="${j}"><b>${esc(o.l)}</b><span>${esc(o.t)}</span></button>`).join("")}</div><div class="sq" id="sp">${d.seq.map(()=>"_").join(" ")}</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><button class="btn sec" id="sb">Vrátit</button><button class="btn" id="sg" disabled>Odeslat pořadí</button></div>`;
   else h+=`<form id="of" style="display:grid;gap:10px"><input class="inp" id="ot" autocomplete="off" placeholder="${d.type==="Kolik?"?"Tvůj odhad":"Tvoje odpověď"}" ${d.type==="Kolik?"?'inputmode="decimal"':""}><button class="btn">Odeslat</button></form>`;
   view(h);timer(d.remain,d.dur);
-  m.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;conn.send({t:"ans",idx:d.idx,j:+b.dataset.j});m.querySelectorAll("[data-j]").forEach(x=>{if(x!==b)x.classList.add("dim")});setTimeout(()=>onMsg(Object.assign({},cur,{answered:true,local:true})),350)});
+  m.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;tx({t:"ans",idx:d.idx,j:+b.dataset.j});m.querySelectorAll("[data-j]").forEach(x=>{if(x!==b)x.classList.add("dim")});const qi=d.idx;setTimeout(()=>{if(cur&&cur.idx===qi&&m.querySelector("[data-j]"))onMsg(Object.assign({},cur,{answered:true,local:true}))},350)});
   if(d.seq&&!answered){let pick=[];const bs=[...m.querySelectorAll("[data-s]")],n=d.seq.length;
    const upd=()=>{document.getElementById("sp").textContent=d.seq.map((_,i)=>pick[i]!=null?d.seq[pick[i]].l:"_").join(" ");bs.forEach((b,j)=>{const q=pick.indexOf(j);b.querySelector("b").textContent=q>=0?(q+1)+".":d.seq[j].l;b.classList.toggle("dim",q>=0)});document.getElementById("sg").disabled=pick.length<n};
    bs.forEach((b,j)=>b.onclick=()=>{if(answered||pick.includes(j))return;pick.push(j);upd()});
    document.getElementById("sb").onclick=()=>{pick.pop();upd()};
-   document.getElementById("sg").onclick=()=>{if(answered||pick.length<n)return;answered=true;conn.send({t:"ans",idx:d.idx,text:pick.map(j=>d.seq[j].l).join("")});onMsg(Object.assign({},cur,{answered:true,local:true}))}}
-  const of=document.getElementById("of");if(of)of.onsubmit=e=>{e.preventDefault();const v=document.getElementById("ot").value.trim();if(!v||answered)return;answered=true;conn.send({t:"ans",idx:d.idx,text:v});onMsg(Object.assign({},cur,{answered:true,local:true}))};
+   document.getElementById("sg").onclick=()=>{if(answered||pick.length<n)return;answered=true;tx({t:"ans",idx:d.idx,text:pick.map(j=>d.seq[j].l).join("")});onMsg(Object.assign({},cur,{answered:true,local:true}))}}
+  const of=document.getElementById("of");if(of)of.onsubmit=e=>{e.preventDefault();const v=document.getElementById("ot").value.trim();if(!v||answered)return;answered=true;tx({t:"ans",idx:d.idx,text:v});onMsg(Object.assign({},cur,{answered:true,local:true}))};
   }
  if(d.t==="closed"&&cur&&!answered&&!cur.own){clearInterval(tick);view(`<div class="center"><div class="big">⏱</div><p class="qt">Čas vypršel</p><p class="note">Čekáme na vyhodnocení…</p></div>`)}
  if(d.t==="reveal"){clearInterval(tick);const y=d.you||{};
@@ -119,24 +125,24 @@ function drawForm(d){const f=document.getElementById("pqf");if(!f)return;const o
  f.onsubmit=e=>{e.preventDefault();const q=pq.value.trim(),a=document.getElementById("pa").value.trim();
   if(!q||!a){document.getElementById("pe").textContent="Vyplň otázku i odpověď.";return}
   if(pk==="kolik"&&!/\d/.test(a)){document.getElementById("pe").textContent="Odpověď musí být číslo.";return}
-  const w=[...f.querySelectorAll(".pw")].map(i=>i.value.trim()).filter(Boolean);conn.send({t:"addq",kind:pk,q,a,w});const bt=f.querySelector(".btn");bt.disabled=true;bt.textContent="Odesílám…"}}
+  const w=[...f.querySelectorAll(".pw")].map(i=>i.value.trim()).filter(Boolean);tx({t:"addq",kind:pk,q,a,w});const bt=f.querySelector(".btn");bt.disabled=true;bt.textContent="Odesílám…";setTimeout(()=>{if(bt.isConnected&&bt.disabled){bt.disabled=false;bt.textContent="Přidat otázku";const pe=document.getElementById("pe");if(pe)pe.textContent="Nepodařilo se odeslat, zkus to znovu."}},5000)}}
 function reconnectQuiet(){try{const c=peer.connect("vkviz-"+ROOM,{reliable:true});c.on("open",()=>{conn=c;c.send({t:"join",pid,name,mode:"solo"})});c.on("data",d=>{if(d&&(d.t==="choose"))onMsg(d)});c.on("close",()=>setTimeout(reconnectQuiet,4000))}catch(e){setTimeout(reconnectQuiet,4000)}}
 function meRow(){return editName?`<form id="nf" class="nmrow"><input class="inp" id="nn" maxlength="20" value="${esc(name)}" autocomplete="off" aria-label="Jméno"><button class="btn">Uložit</button></form>`:
   `<div class="nmrow"><span>Hraješ jako <b>${esc(name)}</b></span><span style="display:flex;gap:6px;flex:0 0 auto"><button class="btn sec" id="ne">✎ Opravit</button><button class="btn sec" id="lo">Odhlásit</button></span></div>`}
 function bindMe(redraw){const lo=document.getElementById("lo");if(lo)lo.onclick=()=>{if(lo.dataset.arm!=="1"){lo.dataset.arm="1";lo.textContent="Opravdu?";setTimeout(()=>{lo.dataset.arm="";lo.textContent="Odhlásit"},4000);return}
-  try{conn.send({t:"leave"})}catch(e){}try{localStorage.removeItem("vk-pid-"+ROOM);localStorage.removeItem("vk-mode-"+ROOM);localStorage.removeItem("vk-name")}catch(e){}conn.close=()=>{};setTimeout(()=>location.reload(),300)};const ne=document.getElementById("ne");if(ne)ne.onclick=()=>{editName=true;redraw()};
- const nf=document.getElementById("nf");if(nf){const nn=document.getElementById("nn");nn.focus();nn.select();nf.onsubmit=e=>{e.preventDefault();const n=nn.value.trim();editName=false;if(n&&n!==name){name=n;ls.set("vk-name",n);conn.send({t:"rename",name:n})}redraw()}}}
+  try{tx({t:"leave"})}catch(e){}try{localStorage.removeItem("vk-pid-"+ROOM);localStorage.removeItem("vk-mode-"+ROOM);localStorage.removeItem("vk-name")}catch(e){}conn.close=()=>{};setTimeout(()=>location.reload(),300)};const ne=document.getElementById("ne");if(ne)ne.onclick=()=>{editName=true;redraw()};
+ const nf=document.getElementById("nf");if(nf){const nn=document.getElementById("nn");nn.focus();nn.select();nf.onsubmit=e=>{e.preventDefault();const n=nn.value.trim();editName=false;if(n&&n!==name){name=n;ls.set("vk-name",n);tx({t:"rename",name:n})}redraw()}}}
 const hm=document.getElementById("hm");let hmArm=null;
 hm.onclick=()=>{const busy=!soloOn&&cur&&!answered;if(busy&&!hmArm){hm.textContent="Opravdu? Klepni znovu";hmArm=setTimeout(()=>{hmArm=null;hm.textContent="🏠 Domů"},4000);return}
  clearTimeout(hmArm);hmArm=null;hm.textContent="🏠 Domů";clearInterval(tick);if(soloOn){soloOff();m.innerHTML=""}cur=null;pickMode(null)};
-function pickMode(md){ls.set("vk-mode-"+ROOM,md||"");lastKey="";conn.send({t:"choose",mode:md})}
+function pickMode(md){ls.set("vk-mode-"+ROOM,md||"");lastKey="";tx({t:"choose",mode:md})}
 function chooser(d){cur=null;soloOff();
  view(`<div style="display:grid;gap:14px">${meRow()}<h2 style="margin:6px 0 0;font-size:30px">Co budeš hrát?</h2>
   <button class="pick" id="cs"${d.ready?"":" disabled"}><span class="ico">🎄</span><span><b>${esc(d.quiz||"Kvíz")}</b><small>${d.ready?"Projdeš si ho sám vlastním tempem":"Moderátor ještě nenahrál kvíz"}</small></span></button>
   <button class="pick" id="cj"><span class="ico">👨‍👩‍👧</span><span><b>Společná hra</b><small>Hrajete spolu, vede moderátor${d.live?". Právě běží, připojíš se k další otázce.":""}</small></span></button></div>`);
  bindMe(()=>chooser(d));document.getElementById("cs").onclick=()=>pickMode("solo");document.getElementById("cj").onclick=()=>pickMode("spol")}
 function soloOff(){if(!soloOn)return;soloOn=false;m.classList.remove("solo");sc.textContent=""}
-async function startSolo(D){soloOn=true;view(`<div class="center"><p class="note">Načítám kvíz…</p></div>`);
+async function startSolo(D){soloOn=true;sc.textContent="";view(`<div class="center"><p class="note">Načítám kvíz…</p></div>`);
  try{const [js,css]=await Promise.all(["engine.js","engine.css"].map(f=>fetch(f).then(r=>{if(!r.ok)throw 0;return r.text()})));if(!soloOn)return;
   const data=JSON.stringify({title:D.title,tajenka:D.tajenka,qs:D.qs||[],blobs:D.blobs||{}}).replace(/</g,"\\u003c");
   const doc=`<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet"><style>${css}</style></head><body><div id="app"></div><script>${js.replace(/<\/script/gi,"<\\/script")}<\/script><script>{const D=${data};window.QuizEngine(document.getElementById("app"),D,id=>D.blobs[id]||"")}<\/script></body></html>`;
@@ -155,8 +161,8 @@ function lobby(d){cur=null;const N=d.pqN||0,mine=d.mine||[];const pl=`Ve hře: $
   <div class="kinds">${PK.map(([k,i,t])=>`<button type="button" class="kd${k===pk?" on":""}" data-k="${k}"><span>${i}</span>${t}</button>`).join("")}</div>
   <form id="pqf" style="display:grid;gap:8px"></form><p class="note" id="pl">${pl}</p></div>`);
   drawForm(d);m.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{pk=b.dataset.k;m.querySelectorAll("[data-k]").forEach(x=>x.classList.toggle("on",x===b));drawForm(d)})}
- else view(`<div style="display:grid;gap:12px">${me}${mode}<div class="center" style="gap:10px"><div class="big">🎄</div>${N?`<p class="qt">Máš hotovo ${mine.length} z ${N} otázek 👍</p>${list}`:""}<p class="note">Čekáme, až moderátor spustí hru.</p><p class="note" id="pl">${pl}</p></div></div>`);
- m.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{conn.send({t:"delq",id:b.dataset.del})});
+ else view(`<div style="display:grid;gap:12px">${me}${mode}<div class="center" style="gap:10px"><div class="big">🎄</div>${N?`<p class="qt">Máš hotovo ${Math.min(mine.length,N)} z ${N} otázek 👍</p>${list}`:""}<p class="note">Čekáme, až moderátor spustí hru.</p><p class="note" id="pl">${pl}</p></div></div>`);
+ m.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{tx({t:"delq",id:b.dataset.del})});
  bindMe(()=>{lastKey="";lobby(d)});const cg=document.getElementById("chg");if(cg)cg.onclick=()=>pickMode(null)}
 function start(){if(!ROOM||!name)askName();else connect()}
 const s=document.createElement("script");s.src=MOCK?"mock.js":"peerjs.min.js";s.onload=start;s.onerror=()=>view(`<div class="center"><p class="no">Nepodařilo se načíst hru. Zkontroluj internet.</p></div>`);document.head.appendChild(s);
