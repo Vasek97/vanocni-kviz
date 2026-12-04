@@ -119,7 +119,7 @@ function prep(D){QZ=D;TJ=String(D.tajenka||"").normalize("NFD").replace(/[̀-ͯ]
  $("ttl").textContent=D.title||"Vánoční kvíz";if(G.title!==D.title){G.title=D.title;G.cur=-1;G.phase="lobby";G.ans={};G.revealed=[];G.pq=[];G.mix=null;G.players.forEach(p=>p.score=0);save()}rebuild()}
 /* otázky od hráčů */
 const PTY={kdo:"Kdo z nás?",tf:"Pravda / lež",abcd:"Hádej o mně",kolik:"Kolik?",rekl:"Kdo to řekl?"};
-function pickNames(q){const ns=[...new Set(inGame().map(p=>p.name))].filter(n=>n!==q.a).sort();let h=7;for(const c of String(q.id)+"n")h=(h*31+c.charCodeAt(0))%2147483647;let s=h||7;const r=()=>(s=s*16807%2147483647)/2147483647;
+function pickNames(q){const ns=[...new Set(G.players.map(p=>p.name))].filter(n=>n!==q.a).sort();let h=7;for(const c of String(q.id)+"n")h=(h*31+c.charCodeAt(0))%2147483647;let s=h||7;const r=()=>(s=s*16807%2147483647)/2147483647;
  for(let i=ns.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[ns[i],ns[j]]=[ns[j],ns[i]]}return ns.slice(0,3)}
 function prepP(q){const kind=q.kind||"abcd";const x={id:q.id,by:q.pid,byName:q.name,q:q.q,a:q.a,w:q.w||[],type:PTY[kind]||"Hádej o mně",emoji:"",media:null,ti:-1};
  let ws=x.w.filter(w=>String(w||"").trim());if((kind==="kdo"||kind==="rekl")&&!q.frozen)ws=pickNames(q);
@@ -164,7 +164,7 @@ function sendQuiz(pid){if(!QZ)return;const used={};(QZ.qs||[]).forEach(x=>{const
 function stateFor(pid){const p=G.players.find(p=>p.pid===pid);const base={title:QZ&&QZ.title,score:p?p.score:0};
  if(p&&!p.off&&!p.mode)return Object.assign(base,{t:"choose",quiz:QZ&&QZ.title,ready:!!QZ,modeName:pmode(),live:G.phase!=="lobby"});
  if(p&&p.mode==="solo")return Object.assign(base,{t:"solo",ready:!!QZ});
- if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off&&p.mode==="spol").map(p=>p.name),pqN:pqN(),mode:G.settings.mode,modeName:pmode(),names:[...new Set(inGame().map(p=>p.name))],mine:(G.pq||[]).filter(q=>q.pid===pid).map(q=>({id:q.id,q:q.q}))});
+ if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off&&p.mode==="spol").map(p=>p.name),pqN:pqN(),mode:G.settings.mode,modeName:pmode(),names:[...new Set(G.players.map(p=>p.name))],mine:(G.pq||[]).filter(q=>q.pid===pid).map(q=>({id:q.id,q:q.q}))});
  if(!p)return null;const x=QS[G.cur],R=ranks(),me=R.find(r=>r.p.pid===pid);
  if(G.phase==="q"){const m=x.media,im=m&&m.kind!=="video"&&G.settings.img?media(x):null;const dur=G.settings.time*1000;
   return Object.assign(base,{t:"q",idx:G.cur,total:QS.length,type:x.type+(x.byName?" · od "+x.byName:""),text:x.q,emoji:x.emoji||"",opts:x.choice?x.o.map(o=>({l:o.l,t:o.t})):null,seq:x.seq?x.seq.items:null,
