@@ -96,7 +96,9 @@ const DEMO={title:"Ukázkový kvíz",tajenka:"VANOCE",qs:[
 
 let QZ=null,QS=[],BASE=[],TJ="",peer=null,conns={},tickT=null;
 let G=ls.get("vk-host")||{};
-G=Object.assign({code:null,settings:{time:20,speed:true,img:true},players:[],cur:-1,phase:"lobby",ans:{},qStart:null,extra:0,closed:false,revealed:[],title:null,pq:[],mix:null},G);if(G.settings.pq==null)G.settings.pq=5;
+G=Object.assign({code:null,settings:{time:20,speed:true,img:true},players:[],cur:-1,phase:"lobby",ans:{},qStart:null,extra:0,closed:false,revealed:[],title:null,pq:[],mix:null},G);if(!G.settings.pq)G.settings.pq=5;if(!G.settings.mode)G.settings.mode="mine";
+const pqN=()=>G.settings.mode==="mine"?0:(G.settings.pq||5);
+const MODES={mine:"Můj kvíz",spol:"Společná hra",mix:"Můj kvíz + otázky hráčů"};
 const save=()=>ls.set("vk-host",G);
 
 function seqOf(x){if(!x||x.type!=="Seřaď chronologicky")return null;const it=(x.ord||[]).map(t=>String(t==null?"":t).trim()).filter(Boolean);if(it.length<2)return null;
@@ -119,12 +121,12 @@ function prepP(q){const x={id:q.id,by:q.pid,q:q.q,a:q.a,w:q.w||[],type:"Od hrá�
  const o=[{t:x.a,ok:true}].concat(ws.map(t=>({t})));for(let i=o.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]]}
  const used=new Set();o.forEach(q=>{let l;do{l=AB[Math.floor(r()*AB.length)]}while(used.has(l));used.add(l);q.l=l;if(q.ok)x.L=l});x.o=o;return x}
 function rebuild(){const P={};(G.pq||[]).forEach(q=>P[q.id]=prepP(q));
- if(G.mix)QS=G.mix.map(k=>k[0]==="h"?BASE[+k.slice(2)]:P[k.slice(2)]).filter(Boolean);else QS=BASE.concat(Object.values(P))}
-function mixUp(){const keys=BASE.map((_,i)=>"h:"+i);const pk=(G.pq||[]).map(q=>"p:"+q.id);for(let i=pk.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pk[i],pk[j]]=[pk[j],pk[i]]}
+ const md=G.settings.mode;if(G.mix)QS=G.mix.map(k=>k[0]==="h"?BASE[+k.slice(2)]:P[k.slice(2)]).filter(Boolean);else QS=md==="spol"?Object.values(P):md==="mix"?BASE.concat(Object.values(P)):BASE.slice()}
+function mixUp(){const md=G.settings.mode;const keys=md==="spol"?[]:BASE.map((_,i)=>"h:"+i);const pk=md==="mine"?[]:(G.pq||[]).map(q=>"p:"+q.id);for(let i=pk.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pk[i],pk[j]]=[pk[j],pk[i]]}
  // rozprostřít otázky hráčů rovnoměrně mezi otázky kvízu
  const out=[];const n=keys.length,m=pk.length;let pi=0;for(let i=0;i<=n;i++){const want=Math.round((i+1)*m/(n+1));while(pi<want&&pi<m)out.push(pk[pi++]);if(i<n)out.push(keys[i])}while(pi<m)out.push(pk[pi++]);
  G.mix=out;rebuild()}
-function addPQ(pid,d){const p=G.players.find(p=>p.pid===pid);if(!p||G.phase!=="lobby"||!G.settings.pq)return;const mine=G.pq.filter(q=>q.pid===pid);if(mine.length>=G.settings.pq)return;
+function addPQ(pid,d){const p=G.players.find(p=>p.pid===pid);if(!p||G.phase!=="lobby"||!pqN())return;const mine=G.pq.filter(q=>q.pid===pid);if(mine.length>=pqN())return;
  const t=v=>String(v==null?"":v).trim().slice(0,160);const q=t(d.q),a=t(d.a);if(!q||!a)return;const w=(Array.isArray(d.w)?d.w:[]).map(t).filter(Boolean).slice(0,3);
  G.pq.push({id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid,name:p.name,q,a,w});save();rebuild();broadcast();render()}
 function delPQ(pid,id){if(G.phase!=="lobby")return;G.pq=G.pq.filter(q=>!(q.pid===pid&&q.id===id));save();rebuild();broadcast();render()}
@@ -143,13 +145,13 @@ function startPeer(){if(!G.code){G.code=newCode();save()}
     if(!p){if(G.phase==="final")return;p={pid,name:String(d.name||"Hráč").slice(0,20),score:0};G.players.push(p)}else p.name=String(d.name||p.name).slice(0,20);
     p.gone=false;conns[pid]=c;save();c.send({t:"hello",title:QZ&&QZ.title});sendState(pid);if(G.phase==="lobby")broadcast();render();return}
    if(d.t==="ans"&&pid)onAnswer(pid,d);
-   if(d.t==="addq"&&pid)addPQ(pid,d);if(d.t==="delq"&&pid)delPQ(pid,String(d.id||""))});
+   if(d.t==="addq"&&pid)addPQ(pid,d);if(d.t==="rename"&&pid){const p=G.players.find(p=>p.pid===pid),n=String(d.name||"").trim().slice(0,20);if(p&&n){p.name=n;G.pq.forEach(q=>{if(q.pid===pid)q.name=n});save();rebuild();broadcast();render()}}if(d.t==="delq"&&pid)delPQ(pid,String(d.id||""))});
   c.on("close",()=>{if(pid&&conns[pid]===c){delete conns[pid];render()}})});
 }
 const send=(pid,msg)=>{const c=conns[pid];if(c&&c.open!==false)try{c.send(msg)}catch(e){}};
 function ranks(){const s=[...G.players].sort((a,b)=>b.score-a.score);return s.map((p,i)=>({p,rank:s.findIndex(q=>q.score===p.score)+1}))}
 function stateFor(pid){const p=G.players.find(p=>p.pid===pid);const base={title:QZ&&QZ.title,score:p?p.score:0};
- if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off).map(p=>p.name),pqN:G.settings.pq||0,mine:(G.pq||[]).filter(q=>q.pid===pid).map(q=>({id:q.id,q:q.q}))});
+ if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off).map(p=>p.name),pqN:pqN(),mode:G.settings.mode,modeName:G.settings.mode==="mine"?((QZ&&QZ.title)||MODES.mine):MODES[G.settings.mode],mine:(G.pq||[]).filter(q=>q.pid===pid).map(q=>({id:q.id,q:q.q}))});
  if(!p)return null;const x=QS[G.cur],R=ranks(),me=R.find(r=>r.p.pid===pid);
  if(G.phase==="q"){const m=x.media,im=m&&m.kind!=="video"&&G.settings.img?media(x):null;const dur=G.settings.time*1000;
   return Object.assign(base,{t:"q",idx:G.cur,total:QS.length,type:x.type,text:x.q,emoji:x.emoji||"",opts:x.choice?x.o.map(o=>({l:o.l,t:o.t})):null,seq:x.seq?x.seq.items:null,
@@ -205,17 +207,18 @@ function renderLobby(){const url=new URL("play.html",location.href);url.search="
  try{const q=qrcode(0,"M");q.addData(url.href);q.make();qr=q.createSvgTag({cellSize:6,margin:2,scalable:true})}catch(e){}
  $("m").innerHTML=`<div class="lobby"><div class="card qrbox"><h2 style="margin:0;font-size:30px">Připojte se</h2>${qr}<div class="code">${esc(G.code||"")}</div><div class="url">${esc(url.host+url.pathname)}</div><p class="note">Naskenuj QR kód mobilem, nebo otevři adresu a zadej kód.</p></div>
  <div style="display:grid;gap:16px;align-content:start"><div class="card"><h2 style="margin:0 0 10px;font-size:28px">Hráči (${G.players.length})</h2>
- <div class="plist">${G.players.length?G.players.map(p=>`<span class="chip ${p.off?"off":conns[p.pid]?"on":"na"}">${esc(p.name)}${p.off?" · bez mobilu":conns[p.pid]?"":" · odpojen"}${!p.off&&G.settings.pq?` · ${G.pq.filter(q=>q.pid===p.pid).length}/${G.settings.pq} ✎`:""}<button data-rm="${esc(p.pid)}" aria-label="Odebrat">×</button></span>`).join(""):`<p class="note">Zatím nikdo. Hráči se objeví, jakmile se připojí.</p>`}</div>
+ <div class="plist">${G.players.length?G.players.map(p=>`<span class="chip ${p.off?"off":conns[p.pid]?"on":"na"}">${esc(p.name)}${p.off?" · bez mobilu":conns[p.pid]?"":" · odpojen"}${!p.off&&pqN()?` · ${G.pq.filter(q=>q.pid===p.pid).length}/${pqN()} ✎`:""}<button data-rm="${esc(p.pid)}" aria-label="Odebrat">×</button></span>`).join(""):`<p class="note">Zatím nikdo. Hráči se objeví, jakmile se připojí.</p>`}</div>
  <form id="af" class="row" style="margin-top:12px"><div><label for="an">Hráč bez mobilu</label><input class="inp" id="an" maxlength="20" placeholder="Jméno, třeba babička"></div><button class="btn sec" style="flex:0 0 auto">Přidat</button></form>
  <p class="note" style="margin-top:6px">Hráčům bez mobilu přidělíš body ťuknutím po každé otázce.</p></div>
  <div class="card"><h2 style="margin:0 0 10px;font-size:28px">Nastavení</h2><div class="row"><div><label for="st">Čas na odpověď</label><select class="inp" id="st">${[10,15,20,30,45,60,0].map(s=>`<option value="${s}"${G.settings.time===s?" selected":""}>${s?s+" s":"bez limitu"}</option>`).join("")}</select></div>
- <div><label for="sp">Otázky od hráčů</label><select class="inp" id="sp">${[0,1,2,3,5].map(n=>`<option value="${n}"${(G.settings.pq||0)===n?" selected":""}>${n?"každý "+n:"vypnuto"}</option>`).join("")}</select></div>
+ <div><label for="sm">Co se hraje</label><select class="inp" id="sm">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${G.settings.mode===k?" selected":""}>${v}</option>`).join("")}</select></div>
+ ${G.settings.mode!=="mine"?`<div><label for="sp">Otázek od hráče</label><select class="inp" id="sp">${[1,2,3,5].map(n=>`<option value="${n}"${pqN()===n?" selected":""}>každý ${n}</option>`).join("")}</select></div>`:""}
  <div><label><input type="checkbox" id="ss"${G.settings.speed?" checked":""}> Body za rychlost</label><label><input type="checkbox" id="si"${G.settings.img?" checked":""}> Posílat fotky do mobilů</label></div></div>
- <p class="note" style="margin-top:8px">${G.settings.pq?"Hráči po připojení napíšou v mobilu vlastní otázky. Zamíchají se mezi tvoje a autor na svou otázku neodpovídá. ":""}Kvíz: <b>${esc(QZ.title||"")}</b>, ${BASE.length} otázek${G.pq.length?` + ${G.pq.length} od hráčů`:""}. <a href="#" id="chq">Změnit kvíz</a></p></div></div></div>`;
+ <p class="note" style="margin-top:8px">${G.settings.mode==="spol"?"Hráči napíšou v mobilu vlastní otázky a hraje se jen z nich. Autor na svou otázku neodpovídá. ":G.settings.mode==="mix"?"Hráči napíšou v mobilu vlastní otázky, zamíchají se mezi tvoje. Autor na svou otázku neodpovídá. ":""}${G.settings.mode==="spol"?`Zatím ${G.pq.length} otázek od hráčů.`:`Kvíz: <b>${esc(QZ.title||"")}</b>, ${BASE.length} otázek${G.settings.mode==="mix"&&G.pq.length?` + ${G.pq.length} od hráčů`:""}.`} <a href="#" id="chq">Změnit kvíz</a></p></div></div></div>`;
  ctrl(`<span class="info">${active().length?"Až budou všichni připojení, spusť hru.":"Čekám na hráče…"}</span><button class="btn" id="go"${G.players.length&&QS.length?"":" disabled"}>Začít hru</button>`);
  $("m").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const pid=b.dataset.rm;send(pid,{t:"kicked"});delete conns[pid];G.players=G.players.filter(p=>p.pid!==pid);save();broadcast();render()});
  $("af").onsubmit=e=>{e.preventDefault();const n=$("an").value.trim();if(!n)return;G.players.push({pid:"off-"+Math.random().toString(36).slice(2,8),name:n.slice(0,20),score:0,off:true});save();render()};
- $("st").onchange=()=>{G.settings.time=+$("st").value;save()};$("sp").onchange=()=>{G.settings.pq=+$("sp").value;save();broadcast();render()};$("ss").onchange=()=>{G.settings.speed=$("ss").checked;save()};$("si").onchange=()=>{G.settings.img=$("si").checked;save()};
+ $("st").onchange=()=>{G.settings.time=+$("st").value;save()};const spE=$("sp");if(spE)spE.onchange=()=>{G.settings.pq=+spE.value;save();broadcast();render()};$("sm").onchange=()=>{G.settings.mode=$("sm").value;save();rebuild();broadcast();render()};$("ss").onchange=()=>{G.settings.speed=$("ss").checked;save()};$("si").onchange=()=>{G.settings.img=$("si").checked;save()};
  on("chq",e=>{e.preventDefault();LASTQ=QZ;QZ=null;render()});on("go",()=>{G.ans={};G.revealed=[];G.players.forEach(p=>p.score=0);mixUp();save();goQ(0)})}
 
 function renderQ(){const x=QS[G.cur],rv=G.phase==="reveal",m=x.media,src=media(x),ans=G.ans[G.cur]||{};

@@ -21,6 +21,8 @@ main{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px max(16px,en
 .qhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.tbadge{background:var(--pine);color:#fff;font:800 17px/1.2 Nunito,sans-serif;padding:7px 14px;border-radius:99px}.qhead .note{font-size:16px;white-space:nowrap}
 .sq{font:800 28px/1.2 "Baloo 2",sans-serif;letter-spacing:4px;text-align:center;background:var(--card,#fff);border:2px solid var(--line);border-radius:14px;padding:8px}
 textarea.inp{font:inherit;resize:vertical}
+.nmrow{display:flex;gap:8px;align-items:center;justify-content:space-between}.nmrow .inp{flex:1}.nmrow .btn{width:auto;padding:0 16px}
+.mode{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--pine);color:#fff;border-radius:14px;padding:10px}.mode .note{color:#cfe3d7}.mode b{font:800 22px/1.2 "Baloo 2",sans-serif;text-align:center}
 .mq{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:left}.mq button{border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--red)}
 .ok{color:var(--ok)}.no{color:var(--red)}
 </style></head><body>
@@ -84,13 +86,17 @@ function onMsg(d){if(!d||!d.t)return;
  if(d.t==="board"){const y=d.you||{};view(`<div class="center"><p class="note">Průběžné pořadí</p><div class="big">${y.rank||"–"}.</div><p class="qt">${y.score||0} bodů</p>${d.ahead?`<p class="note">Před tebou je ${esc(d.ahead.name)}, ztrácíš ${d.ahead.diff} bodů.</p>`:y.rank===1?`<p class="note">Vedeš!</p>`:""}</div>`)}
  if(d.t==="final"){const y=d.you||{};view(`<div class="center"><div class="big">${y.rank===1?"🏆":y.rank===2?"🥈":y.rank===3?"🥉":"🎄"}</div><h2 style="margin:0;font-size:34px">${y.rank}. místo</h2><p class="qt">${y.score} bodů</p><p class="note">Veselé Vánoce!</p></div>`)}
 }
-let lastMine=-1,lastN=-1;
+let lastKey="",editName=false;
 function lobby(d){cur=null;const N=d.pqN||0,mine=d.mine||[];const pl=`Ve hře: ${d.players.map(esc).join(", ")}`;
- if(document.getElementById("pqf")&&mine.length===lastMine&&N===lastN){document.getElementById("pl").innerHTML=pl;return}
- lastMine=mine.length;lastN=N;
+ const key=[mine.length,N,d.mode,d.modeName,name,editName].join("|");
+ if(lastKey===key&&document.getElementById("pl")){document.getElementById("pl").innerHTML=pl;return}
+ lastKey=key;
+ const me=editName?`<form id="nf" class="nmrow"><input class="inp" id="nn" maxlength="20" value="${esc(name)}" autocomplete="off" aria-label="Jméno"><button class="btn">Uložit</button></form>`:
+  `<div class="nmrow"><span>Hraješ jako <b>${esc(name)}</b></span><button class="btn sec" id="ne" style="flex:0 0 auto">✎ Změnit jméno</button></div>`;
+ const mode=`<div class="mode"><span class="note">Hraje se</span><b>${esc(d.modeName||"Kvíz")}</b></div>`;
  const list=mine.length?`<div style="display:grid;gap:6px;width:100%">${mine.map((q,i)=>`<div class="mq"><span>${i+1}. ${esc(q.q)}</span><button data-del="${esc(q.id)}" aria-label="Smazat">×</button></div>`).join("")}</div>`:"";
- if(N&&mine.length<N){view(`<div style="display:grid;gap:10px"><h2 style="margin:0;font-size:28px">Ahoj ${esc(name)}! Vymysli otázku ${mine.length+1} z ${N}</h2>
-  <p class="note" style="margin:0">Tvoje otázky se zamíchají do kvízu. Na své vlastní pak neodpovídáš.</p>${list}
+ if(N&&mine.length<N){view(`<div style="display:grid;gap:10px">${me}${mode}<h2 style="margin:6px 0 0;font-size:26px">Vymysli otázku ${mine.length+1} z ${N}</h2>
+  <p class="note" style="margin:0">Tvoje otázky se zamíchají do hry. Na své vlastní pak neodpovídáš.</p>${list}
   <form id="pqf" style="display:grid;gap:8px"><label for="pq" style="font-weight:800">Otázka</label><textarea class="inp" id="pq" rows="2" maxlength="160" placeholder="Třeba: Kam jsme jeli v létě na dovolenou?"></textarea>
   <label for="pa" style="font-weight:800">Správná odpověď</label><input class="inp" id="pa" maxlength="160" autocomplete="off">
   <label style="font-weight:800">Špatné možnosti <span class="note">(nepovinné)</span></label><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 1"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 2"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 3">
@@ -99,8 +105,10 @@ function lobby(d){cur=null;const N=d.pqN||0,mine=d.mine||[];const pl=`Ve hře: $
   document.getElementById("pqf").onsubmit=e=>{e.preventDefault();const q=document.getElementById("pq").value.trim(),a=document.getElementById("pa").value.trim();
    if(!q||!a){document.getElementById("pe").textContent="Vyplň otázku i správnou odpověď.";return}
    const w=[...m.querySelectorAll(".pw")].map(i=>i.value.trim()).filter(Boolean);conn.send({t:"addq",q,a,w});e.target.querySelector(".btn").disabled=true;e.target.querySelector(".btn").textContent="Odesílám…"}}
- else view(`<div class="center"><div class="big">🎄</div><h2 style="margin:0;font-size:32px">Jsi ve hře, ${esc(name)}!</h2>${N?`<p class="qt">Máš hotovo ${mine.length} z ${N} otázek 👍</p>${list}`:""}<p class="note">Čekáme, až moderátor spustí kvíz.</p><p class="note" id="pl">${pl}</p></div>`);
- m.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{conn.send({t:"delq",id:b.dataset.del})})}
+ else view(`<div style="display:grid;gap:12px">${me}${mode}<div class="center" style="gap:10px"><div class="big">🎄</div>${N?`<p class="qt">Máš hotovo ${mine.length} z ${N} otázek 👍</p>${list}`:""}<p class="note">Čekáme, až moderátor spustí hru.</p><p class="note" id="pl">${pl}</p></div></div>`);
+ m.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{conn.send({t:"delq",id:b.dataset.del})});
+ const ne=document.getElementById("ne");if(ne)ne.onclick=()=>{editName=true;lobby(d)};
+ const nf=document.getElementById("nf");if(nf){const nn=document.getElementById("nn");nn.focus();nn.select();nf.onsubmit=e=>{e.preventDefault();const n=nn.value.trim();editName=false;if(n&&n!==name){name=n;ls.set("vk-name",n);conn.send({t:"rename",name:n})}lobby(d)}}}
 function start(){if(!ROOM||!name)askName();else connect()}
 const s=document.createElement("script");s.src=MOCK?"mock.js":"peerjs.min.js";s.onload=start;s.onerror=()=>view(`<div class="center"><p class="no">Nepodařilo se načíst hru. Zkontroluj internet.</p></div>`);document.head.appendChild(s);
 }
