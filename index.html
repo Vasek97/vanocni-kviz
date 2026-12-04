@@ -94,9 +94,9 @@ const DEMO={title:"Ukázkový kvíz",tajenka:"VANOCE",qs:[
 {id:"d7",type:"Kdo to řekl?",q:"„Ještě pět minut!“",a:"Všichni",w:["Nikdo","Jen táta","Jen pes"]},
 {id:"d8",type:"Doplň větu",q:"Půjdem spolu do Betléma, dudaja, dudaja, ______.",a:"dá",w:[]}]};
 
-let QZ=null,QS=[],TJ="",peer=null,conns={},tickT=null;
+let QZ=null,QS=[],BASE=[],TJ="",peer=null,conns={},tickT=null;
 let G=ls.get("vk-host")||{};
-G=Object.assign({code:null,settings:{time:20,speed:true,img:true},players:[],cur:-1,phase:"lobby",ans:{},qStart:null,extra:0,closed:false,revealed:[],title:null},G);
+G=Object.assign({code:null,settings:{time:20,speed:true,img:true},players:[],cur:-1,phase:"lobby",ans:{},qStart:null,extra:0,closed:false,revealed:[],title:null,pq:[],mix:null},G);if(G.settings.pq==null)G.settings.pq=5;
 const save=()=>ls.set("vk-host",G);
 
 function seqOf(x){if(!x||x.type!=="Seřaď chronologicky")return null;const it=(x.ord||[]).map(t=>String(t==null?"":t).trim()).filter(Boolean);if(it.length<2)return null;
@@ -106,13 +106,28 @@ function seqOf(x){if(!x||x.type!=="Seřaď chronologicky")return null;const it=(
 const seqNorm=v=>String(v||"").toUpperCase().replace(/[^A-F]/g,"");
 function prep(D){QZ=D;TJ=String(D.tajenka||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z]/g,"");
  const AB="ABCDEFGHIJKLMNOPRSTUVZ";const hash=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%2147483647;return h||7};
- QS=(D.qs||[]).filter(x=>String(x.q||"").trim()&&String(x.a||"").trim()).sort((p,q)=>(p.n||0)-(q.n||0)).map(x=>Object.assign({},x));let k=0;
- QS.forEach(x=>{const ws=(x.w||[]).filter(w=>String(w||"").trim());x.choice=CH.includes(x.type)&&(x.type==="Pravda / lež"||ws.length>0);x.seq=seqOf(x);if(!x.choice)return;
+ BASE=(D.qs||[]).filter(x=>String(x.q||"").trim()&&String(x.a||"").trim()).sort((p,q)=>(p.n||0)-(q.n||0)).map(x=>Object.assign({},x));let k=0;
+ BASE.forEach(x=>{const ws=(x.w||[]).filter(w=>String(w||"").trim());x.choice=CH.includes(x.type)&&(x.type==="Pravda / lež"||ws.length>0);x.seq=seqOf(x);if(!x.choice)return;
   let s=hash(x.id);const r=()=>(s=s*16807%2147483647)/2147483647;x.ti=k<TJ.length?k:-1;const L=k<TJ.length?TJ[k]:AB[Math.floor(r()*AB.length)];k++;
   let o=x.type==="Pravda / lež"?["Pravda","Lež"].map(t=>({t,ok:t===x.a})):[{t:x.a,ok:true}].concat(ws.map(t=>({t})));
   if(x.type!=="Pravda / lež")for(let i=o.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]]}
   const used=new Set([L]);o.forEach(q=>{if(q.ok){q.l=L;return}let l;do{l=AB[Math.floor(r()*AB.length)]}while(used.has(l));used.add(l);q.l=l});x.o=o;x.L=L});
- $("ttl").textContent=D.title||"Vánoční kvíz";if(G.title!==D.title){G.title=D.title;G.cur=-1;G.phase="lobby";G.ans={};G.revealed=[];G.players.forEach(p=>p.score=0);save()}}
+ $("ttl").textContent=D.title||"Vánoční kvíz";if(G.title!==D.title){G.title=D.title;G.cur=-1;G.phase="lobby";G.ans={};G.revealed=[];G.pq=[];G.mix=null;G.players.forEach(p=>p.score=0);save()}rebuild()}
+/* otázky od hráčů */
+function prepP(q){const x={id:q.id,by:q.pid,q:q.q,a:q.a,w:q.w||[],type:"Od hráče: "+q.name,emoji:"",media:null,ti:-1};const ws=x.w.filter(w=>String(w||"").trim());x.choice=ws.length>0;if(!x.choice)return x;
+ const AB="ABCDEFGHIJKLMNOPRSTUVZ";let h=7;for(const c of String(x.id))h=(h*31+c.charCodeAt(0))%2147483647;let s=h||7;const r=()=>(s=s*16807%2147483647)/2147483647;
+ const o=[{t:x.a,ok:true}].concat(ws.map(t=>({t})));for(let i=o.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[o[i],o[j]]=[o[j],o[i]]}
+ const used=new Set();o.forEach(q=>{let l;do{l=AB[Math.floor(r()*AB.length)]}while(used.has(l));used.add(l);q.l=l;if(q.ok)x.L=l});x.o=o;return x}
+function rebuild(){const P={};(G.pq||[]).forEach(q=>P[q.id]=prepP(q));
+ if(G.mix)QS=G.mix.map(k=>k[0]==="h"?BASE[+k.slice(2)]:P[k.slice(2)]).filter(Boolean);else QS=BASE.concat(Object.values(P))}
+function mixUp(){const keys=BASE.map((_,i)=>"h:"+i);const pk=(G.pq||[]).map(q=>"p:"+q.id);for(let i=pk.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pk[i],pk[j]]=[pk[j],pk[i]]}
+ // rozprostřít otázky hráčů rovnoměrně mezi otázky kvízu
+ const out=[];const n=keys.length,m=pk.length;let pi=0;for(let i=0;i<=n;i++){const want=Math.round((i+1)*m/(n+1));while(pi<want&&pi<m)out.push(pk[pi++]);if(i<n)out.push(keys[i])}while(pi<m)out.push(pk[pi++]);
+ G.mix=out;rebuild()}
+function addPQ(pid,d){const p=G.players.find(p=>p.pid===pid);if(!p||G.phase!=="lobby"||!G.settings.pq)return;const mine=G.pq.filter(q=>q.pid===pid);if(mine.length>=G.settings.pq)return;
+ const t=v=>String(v==null?"":v).trim().slice(0,160);const q=t(d.q),a=t(d.a);if(!q||!a)return;const w=(Array.isArray(d.w)?d.w:[]).map(t).filter(Boolean).slice(0,3);
+ G.pq.push({id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid,name:p.name,q,a,w});save();rebuild();broadcast();render()}
+function delPQ(pid,id){if(G.phase!=="lobby")return;G.pq=G.pq.filter(q=>!(q.pid===pid&&q.id===id));save();rebuild();broadcast();render()}
 const media=(x)=>{const m=x.media;if(!m||!m.id)return null;return QZ.blobs&&QZ.blobs[m.id]||null};
 
 /* ---------- network ---------- */
@@ -127,19 +142,20 @@ function startPeer(){if(!G.code){G.code=newCode();save()}
    if(d.t==="join"){pid=String(d.pid||"").slice(0,20);if(!pid)return;let p=G.players.find(p=>p.pid===pid);
     if(!p){if(G.phase==="final")return;p={pid,name:String(d.name||"Hráč").slice(0,20),score:0};G.players.push(p)}else p.name=String(d.name||p.name).slice(0,20);
     p.gone=false;conns[pid]=c;save();c.send({t:"hello",title:QZ&&QZ.title});sendState(pid);if(G.phase==="lobby")broadcast();render();return}
-   if(d.t==="ans"&&pid)onAnswer(pid,d)});
+   if(d.t==="ans"&&pid)onAnswer(pid,d);
+   if(d.t==="addq"&&pid)addPQ(pid,d);if(d.t==="delq"&&pid)delPQ(pid,String(d.id||""))});
   c.on("close",()=>{if(pid&&conns[pid]===c){delete conns[pid];render()}})});
 }
 const send=(pid,msg)=>{const c=conns[pid];if(c&&c.open!==false)try{c.send(msg)}catch(e){}};
 function ranks(){const s=[...G.players].sort((a,b)=>b.score-a.score);return s.map((p,i)=>({p,rank:s.findIndex(q=>q.score===p.score)+1}))}
 function stateFor(pid){const p=G.players.find(p=>p.pid===pid);const base={title:QZ&&QZ.title,score:p?p.score:0};
- if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off).map(p=>p.name)});
+ if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off).map(p=>p.name),pqN:G.settings.pq||0,mine:(G.pq||[]).filter(q=>q.pid===pid).map(q=>({id:q.id,q:q.q}))});
  if(!p)return null;const x=QS[G.cur],R=ranks(),me=R.find(r=>r.p.pid===pid);
  if(G.phase==="q"){const m=x.media,im=m&&m.kind!=="video"&&G.settings.img?media(x):null;const dur=G.settings.time*1000;
   return Object.assign(base,{t:"q",idx:G.cur,total:QS.length,type:x.type,text:x.q,emoji:x.emoji||"",opts:x.choice?x.o.map(o=>({l:o.l,t:o.t})):null,seq:x.seq?x.seq.items:null,
-   dur:G.qStart&&dur?dur+G.extra*1000:0,remain:G.qStart&&dur?Math.max(0,remain()):0,img:im,zoom:x.type==="Fotka zblízka"?(m.zoom||1):1,fx:m&&m.fx,fy:m&&m.fy,video:!!(m&&m.kind==="video"),wait:!!(m&&m.kind==="video"&&!G.qStart),answered:!!(G.ans[G.cur]||{})[pid]})}
+   dur:G.qStart&&dur?dur+G.extra*1000:0,remain:G.qStart&&dur?Math.max(0,remain()):0,img:im,zoom:x.type==="Fotka zblízka"?(m.zoom||1):1,fx:m&&m.fx,fy:m&&m.fy,video:!!(m&&m.kind==="video"),wait:!!(m&&m.kind==="video"&&!G.qStart),answered:!!(G.ans[G.cur]||{})[pid],own:x.by===pid})}
  if(G.phase==="reveal"){const a=(G.ans[G.cur]||{})[pid];const m=x.media,im=m&&m.kind!=="video"&&G.settings.img?media(x):null;
-  return Object.assign(base,{t:"reveal",correct:x.seq?x.seq.ans.split("").join(" ")+" · "+x.a:x.a,letter:x.choice?x.L:"",img:im,you:{ok:!!(a&&a.ok),pts:a?a.pts:0,rank:me&&me.rank,of:G.players.length}})}
+  return Object.assign(base,{t:"reveal",correct:x.seq?x.seq.ans.split("").join(" ")+" · "+x.a:x.a,letter:x.choice?x.L:"",img:im,you:{ok:!!(a&&a.ok),pts:a?a.pts:0,rank:me&&me.rank,of:G.players.length},own:x.by===pid})}
  if(G.phase==="board"){const s=[...G.players].sort((a,b)=>b.score-a.score);const i=s.findIndex(q=>q.pid===pid);const ah=i>0?s.slice(0,i).reverse().find(q=>q.score>p.score):null;
   return Object.assign(base,{t:"board",you:{rank:me&&me.rank,score:p&&p.score},ahead:ah?{name:ah.name,diff:ah.score-p.score}:null})}
  if(G.phase==="final")return Object.assign(base,{t:"final",you:{rank:me&&me.rank,score:p&&p.score}})}
@@ -148,8 +164,8 @@ const broadcast=()=>Object.keys(conns).forEach(sendState);
 
 /* ---------- game ---------- */
 const remain=()=>G.qStart?G.settings.time*1000+G.extra*1000-(Date.now()-G.qStart):G.settings.time*1000;
-const active=()=>G.players.filter(p=>!p.off);
-function onAnswer(pid,d){if(G.phase!=="q"||G.closed||d.idx!==G.cur)return;const x=QS[G.cur];G.ans[G.cur]=G.ans[G.cur]||{};if(G.ans[G.cur][pid])return;
+const active=()=>G.players.filter(p=>!p.off&&!(G.phase!=="lobby"&&QS[G.cur]&&QS[G.cur].by===p.pid));
+function onAnswer(pid,d){if(G.phase!=="q"||G.closed||d.idx!==G.cur)return;const x=QS[G.cur];G.ans[G.cur]=G.ans[G.cur]||{};if(G.ans[G.cur][pid]||x.by===pid)return;
  const ms=G.qStart?Date.now()-G.qStart:0;const a={ms};
  if(x.choice){const j=+d.j;if(!(j>=0&&j<x.o.length))return;a.j=j;a.ok=!!x.o[j].ok;a.pts=a.ok?pts(ms):0}else if(x.seq){a.text=seqNorm(d.text).slice(0,6);a.ok=a.text===x.seq.ans;a.pts=a.ok?1000:0;a.auto=true}else{a.text=String(d.text||"").slice(0,80);a.ok=autoCheck(x.type,a.text,x.a);a.pts=a.ok?1000:0;a.auto=true}
  G.ans[G.cur][pid]=a;save();
@@ -188,17 +204,18 @@ function renderLobby(){const url=new URL("play.html",location.href);url.search="
  try{const q=qrcode(0,"M");q.addData(url.href);q.make();qr=q.createSvgTag({cellSize:6,margin:2,scalable:true})}catch(e){}
  $("m").innerHTML=`<div class="lobby"><div class="card qrbox"><h2 style="margin:0;font-size:30px">Připojte se</h2>${qr}<div class="code">${esc(G.code||"")}</div><div class="url">${esc(url.host+url.pathname)}</div><p class="note">Naskenuj QR kód mobilem, nebo otevři adresu a zadej kód.</p></div>
  <div style="display:grid;gap:16px;align-content:start"><div class="card"><h2 style="margin:0 0 10px;font-size:28px">Hráči (${G.players.length})</h2>
- <div class="plist">${G.players.length?G.players.map(p=>`<span class="chip ${p.off?"off":conns[p.pid]?"on":"na"}">${esc(p.name)}${p.off?" · bez mobilu":conns[p.pid]?"":" · odpojen"}<button data-rm="${esc(p.pid)}" aria-label="Odebrat">×</button></span>`).join(""):`<p class="note">Zatím nikdo. Hráči se objeví, jakmile se připojí.</p>`}</div>
+ <div class="plist">${G.players.length?G.players.map(p=>`<span class="chip ${p.off?"off":conns[p.pid]?"on":"na"}">${esc(p.name)}${p.off?" · bez mobilu":conns[p.pid]?"":" · odpojen"}${!p.off&&G.settings.pq?` · ${G.pq.filter(q=>q.pid===p.pid).length}/${G.settings.pq} ✎`:""}<button data-rm="${esc(p.pid)}" aria-label="Odebrat">×</button></span>`).join(""):`<p class="note">Zatím nikdo. Hráči se objeví, jakmile se připojí.</p>`}</div>
  <form id="af" class="row" style="margin-top:12px"><div><label for="an">Hráč bez mobilu</label><input class="inp" id="an" maxlength="20" placeholder="Jméno, třeba babička"></div><button class="btn sec" style="flex:0 0 auto">Přidat</button></form>
  <p class="note" style="margin-top:6px">Hráčům bez mobilu přidělíš body ťuknutím po každé otázce.</p></div>
  <div class="card"><h2 style="margin:0 0 10px;font-size:28px">Nastavení</h2><div class="row"><div><label for="st">Čas na odpověď</label><select class="inp" id="st">${[10,15,20,30,45,60,0].map(s=>`<option value="${s}"${G.settings.time===s?" selected":""}>${s?s+" s":"bez limitu"}</option>`).join("")}</select></div>
+ <div><label for="sp">Otázky od hráčů</label><select class="inp" id="sp">${[0,1,2,3,5].map(n=>`<option value="${n}"${(G.settings.pq||0)===n?" selected":""}>${n?"každý "+n:"vypnuto"}</option>`).join("")}</select></div>
  <div><label><input type="checkbox" id="ss"${G.settings.speed?" checked":""}> Body za rychlost</label><label><input type="checkbox" id="si"${G.settings.img?" checked":""}> Posílat fotky do mobilů</label></div></div>
- <p class="note" style="margin-top:8px">Kvíz: <b>${esc(QZ.title||"")}</b>, ${QS.length} otázek. <a href="#" id="chq">Změnit kvíz</a></p></div></div></div>`;
+ <p class="note" style="margin-top:8px">${G.settings.pq?"Hráči po připojení napíšou v mobilu vlastní otázky. Zamíchají se mezi tvoje a autor na svou otázku neodpovídá. ":""}Kvíz: <b>${esc(QZ.title||"")}</b>, ${BASE.length} otázek${G.pq.length?` + ${G.pq.length} od hráčů`:""}. <a href="#" id="chq">Změnit kvíz</a></p></div></div></div>`;
  ctrl(`<span class="info">${active().length?"Až budou všichni připojení, spusť hru.":"Čekám na hráče…"}</span><button class="btn" id="go"${G.players.length&&QS.length?"":" disabled"}>Začít hru</button>`);
  $("m").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const pid=b.dataset.rm;send(pid,{t:"kicked"});delete conns[pid];G.players=G.players.filter(p=>p.pid!==pid);save();broadcast();render()});
  $("af").onsubmit=e=>{e.preventDefault();const n=$("an").value.trim();if(!n)return;G.players.push({pid:"off-"+Math.random().toString(36).slice(2,8),name:n.slice(0,20),score:0,off:true});save();render()};
- $("st").onchange=()=>{G.settings.time=+$("st").value;save()};$("ss").onchange=()=>{G.settings.speed=$("ss").checked;save()};$("si").onchange=()=>{G.settings.img=$("si").checked;save()};
- on("chq",e=>{e.preventDefault();QZ=null;render()});on("go",()=>{G.ans={};G.revealed=[];G.players.forEach(p=>p.score=0);goQ(0)})}
+ $("st").onchange=()=>{G.settings.time=+$("st").value;save()};$("sp").onchange=()=>{G.settings.pq=+$("sp").value;save();broadcast();render()};$("ss").onchange=()=>{G.settings.speed=$("ss").checked;save()};$("si").onchange=()=>{G.settings.img=$("si").checked;save()};
+ on("chq",e=>{e.preventDefault();QZ=null;render()});on("go",()=>{G.ans={};G.revealed=[];G.players.forEach(p=>p.score=0);mixUp();save();goQ(0)})}
 
 function renderQ(){const x=QS[G.cur],rv=G.phase==="reveal",m=x.media,src=media(x),ans=G.ans[G.cur]||{};
  const counts=x.choice?x.o.map((o,j)=>Object.values(ans).filter(a=>a.j===j).length):[];
@@ -210,10 +227,10 @@ function renderQ(){const x=QS[G.cur],rv=G.phase==="reveal",m=x.media,src=media(x
   rv?`<div class="tile k3" style="font-size:clamp(20px,2.4vw,34px)">${esc(x.a)}</div>`:`<p class="note" style="font-size:18px">Pište odpovědi do mobilů.</p>`}
   ${rv?`<div style="margin-top:14px">${tajHTML()}</div>`:""}</div>`;
  const needManual=G.closed||rv;const manual=G.players.filter(p=>p.off||(!x.choice&&ans[p.pid]));
- const manualHTML=needManual&&manual.length?`<div class="card"><h2 style="margin:0 0 8px;font-size:24px">${x.choice?"Hráči bez mobilu":"Odpovědi hráčů"} <span class="secret">· body jsem dal automaticky, ťuknutím je opravíš</span></h2><div class="answers">${G.players.filter(p=>p.off||!x.choice).map(p=>{const a=ans[p.pid];return`<div class="arow"><span class="who">${esc(p.name)}</span><span class="what">${p.off?"":esc(a?a.text:"bez odpovědi")}</span><button data-t="${esc(p.pid)}" class="${a&&a.ok?"yes":""}">${a&&a.ok?(a.closest?"✓ Nejblíž":"✓ Bod"):"Bod?"}</button></div>`}).join("")}</div>${!x.choice&&!rv?`<p class="secret" style="margin-top:8px">Správně: <span id="sec" class="hidden">${esc(x.seq?x.seq.ans.split("").join(" "):x.a)}</span> <a href="#" id="peek">ukázat jen mně</a></p>`:""}</div>`:"";
+ const manualHTML=needManual&&manual.length?`<div class="card"><h2 style="margin:0 0 8px;font-size:24px">${x.choice?"Hráči bez mobilu":"Odpovědi hráčů"} <span class="secret">· body jsem dal automaticky, ťuknutím je opravíš</span></h2><div class="answers">${G.players.filter(p=>(p.off||!x.choice)&&p.pid!==x.by).map(p=>{const a=ans[p.pid];return`<div class="arow"><span class="who">${esc(p.name)}</span><span class="what">${p.off?"":esc(a?a.text:"bez odpovědi")}</span><button data-t="${esc(p.pid)}" class="${a&&a.ok?"yes":""}">${a&&a.ok?(a.closest?"✓ Nejblíž":"✓ Bod"):"Bod?"}</button></div>`}).join("")}</div>${!x.choice&&!rv?`<p class="secret" style="margin-top:8px">Správně: <span id="sec" class="hidden">${esc(x.seq?x.seq.ans.split("").join(" "):x.a)}</span> <a href="#" id="peek">ukázat jen mně</a></p>`:""}</div>`:"";
  $("m").innerHTML=`<div class="stage${md?"":" nomedia"}">${md?`<div>${md}</div>`:""}${right}</div>${manualHTML}`;
  const answered=active().filter(p=>ans[p.pid]).length;
- const chips=`<span class="info">${G.players.filter(p=>!p.off).map(p=>`<span class="chip ${ans[p.pid]?"on":""}" style="padding:4px 12px;margin:2px">${esc(p.name)}</span>`).join("")}</span>`;
+ const chips=`<span class="info">${active().map(p=>`<span class="chip ${ans[p.pid]?"on":""}" style="padding:4px 12px;margin:2px">${esc(p.name)}</span>`).join("")}</span>`;
  if(!rv){const v=m&&m.kind==="video";
   ctrl(`${chips}<span class="note">${answered}/${active().length} odpovědělo</span>${G.settings.time&&!G.closed?`<span class="clock" id="clk">${G.qStart?Math.max(0,Math.ceil(remain()/1000)):G.settings.time}</span>`:""}
   ${!G.closed&&!G.qStart?`<button class="btn gold" id="tm">${G.settings.time?"Spustit odpočet":"Pustit odpovídání"}</button>`:""}${!G.closed&&G.qStart&&G.settings.time?`<button class="btn sec" id="plus">+10 s</button>`:""}
@@ -235,7 +252,7 @@ function renderBoard(){recompute();const s=[...G.players].sort((a,b)=>b.score-a.
 function renderFinal(){recompute();const s=[...G.players].sort((a,b)=>b.score-a.score);const P=[s[1],s[0],s[2]];const H=["150px","210px","110px"],C=["#8a9aa6","#e2a400","#b0703c"];
  $("m").innerHTML=`<h2 style="text-align:center;font-size:clamp(34px,5vw,64px);margin:0">Výsledky</h2><div class="podium">${P.map((p,i)=>p?`<div><div class="pod" style="background:${C[i]};height:${H[i]};display:flex;flex-direction:column;justify-content:flex-end"><div class="n">${esc(p.name)}</div><div>${p.score} b.</div></div></div>`:"<div></div>").join("")}</div>
  <div class="board">${s.slice(3).map((p,i)=>`<div class="brow"><span>${i+4}.</span><div>${esc(p.name)}</div><span>${p.score}</span></div>`).join("")}</div><div style="max-width:900px;margin:0 auto;width:100%">${tajHTML()}</div>`;
- ctrl(`<button class="btn sec" id="again">Nová hra se stejnými hráči</button>`);on("again",()=>{G.phase="lobby";G.cur=-1;G.ans={};G.revealed=[];G.players.forEach(p=>p.score=0);save();broadcast();render()})}
+ ctrl(`<button class="btn sec" id="again">Nová hra se stejnými hráči</button>`);on("again",()=>{G.phase="lobby";G.cur=-1;G.ans={};G.revealed=[];G.mix=null;G.pq=[];rebuild();G.players.forEach(p=>p.score=0);save();broadcast();render()})}
 
 (async()=>{const s=document.createElement("script");s.src=MOCK?"mock.js":"peerjs.min.js";s.onload=async()=>{const D=await idb.get("quiz");if(D&&Array.isArray(D.qs))prep(D);startPeer();render()};
  s.onerror=()=>{$("m").innerHTML=`<p class="card">Nepodařilo se načíst hru. Zkontroluj internet.</p>`};document.head.appendChild(s);render()})();

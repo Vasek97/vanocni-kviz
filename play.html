@@ -20,6 +20,8 @@ main{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px max(16px,en
 .mz{aspect-ratio:4/3}
 .qhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.tbadge{background:var(--pine);color:#fff;font:800 17px/1.2 Nunito,sans-serif;padding:7px 14px;border-radius:99px}.qhead .note{font-size:16px;white-space:nowrap}
 .sq{font:800 28px/1.2 "Baloo 2",sans-serif;letter-spacing:4px;text-align:center;background:var(--card,#fff);border:2px solid var(--line);border-radius:14px;padding:8px}
+textarea.inp{font:inherit;resize:vertical}
+.mq{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:left}.mq button{border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--red)}
 .ok{color:var(--ok)}.no{color:var(--red)}
 </style></head><body>
 <div class="bar"><strong id="ttl">Vánoční kvíz</strong><span id="sc"></span></div>
@@ -53,13 +55,14 @@ function onMsg(d){if(!d||!d.t)return;
  if(d.score!=null)sc.textContent=d.score+" b.";
  if(d.t==="hello"){joined=true}
  if(d.t==="kicked"){view(`<div class="center"><p class="note">Moderátor tě odebral ze hry.</p></div>`);conn.close=()=>{};return}
- if(d.t==="lobby")view(`<div class="center"><div class="big">🎄</div><h2 style="margin:0;font-size:32px">Jsi ve hře, ${esc(name)}!</h2><p class="note">Čekáme, až moderátor spustí kvíz.</p><p class="note">Ve hře: ${d.players.map(esc).join(", ")}</p></div>`);
+ if(d.t==="lobby")lobby(d);
  if(d.t==="q"){if(!d.local){qEnd=d.dur?Date.now()+(d.remain||0):0;cur=d;answered=!!d.answered}
   let h=`<div class="qhead"><span class="tbadge">${esc(d.type)}</span><span class="note"><b>${d.idx+1}/${d.total}</b>${d.dur?` · <span id="ts"></span>`:""}</span></div>${d.dur?`<div class="timer"><i id="tm"></i></div>`:""}`;
   if(d.img)h+=`<div class="mz"><img id="qi" alt="" src="${esc(d.img)}" style="transform-origin:${+d.fx||50}% ${+d.fy||50}%;transform:scale(${+d.zoom||1})"></div>`;
   if(d.video)h+=`<p class="note">🎬 Sleduj video na hlavní obrazovce.</p>`;
   h+=`<p class="qt">${esc(d.text)}</p>${d.emoji?`<div style="font-size:42px;text-align:center">${esc(d.emoji)}</div>`:""}`;
-  if(d.wait&&!answered)h+=`<div class="center"><div class="big">🎬</div><p class="qt">Sleduj video na hlavní obrazovce</p><p class="note">Odpovídat půjde, až se video zastaví.</p></div>`;
+  if(d.own)h+=`<div class="center"><div class="big">😎</div><p class="qt">Tohle je tvoje otázka</p><p class="note">Odpočiň si, ostatní hádají.</p></div>`;
+  else if(d.wait&&!answered)h+=`<div class="center"><div class="big">🎬</div><p class="qt">Sleduj video na hlavní obrazovce</p><p class="note">Odpovídat půjde, až se video zastaví.</p></div>`;
   else if(answered)h+=`<div class="center"><div class="big">✓</div><p class="qt">Odpověď odeslána</p><p class="note">Čekáme na ostatní…</p></div>`;
   else if(d.opts)h+=`<div class="tiles">${d.opts.map((o,j)=>`<button class="tile k${j%4}" data-j="${j}"><b>${esc(o.l)}</b><span>${esc(o.t)}</span></button>`).join("")}</div>`;
   else if(d.seq)h+=`<p class="note" style="margin:0">Ťukej od nejdřívější po nejpozdější.</p><div class="tiles">${d.seq.map((o,j)=>`<button class="tile k${j%4}" data-s="${j}"><b>${esc(o.l)}</b><span>${esc(o.t)}</span></button>`).join("")}</div><div class="sq" id="sp">${d.seq.map(()=>"_").join(" ")}</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><button class="btn sec" id="sb">Vrátit</button><button class="btn" id="sg" disabled>Odeslat pořadí</button></div>`;
@@ -73,14 +76,31 @@ function onMsg(d){if(!d||!d.t)return;
    document.getElementById("sg").onclick=()=>{if(answered||pick.length<n)return;answered=true;conn.send({t:"ans",idx:d.idx,text:pick.map(j=>d.seq[j].l).join("")});onMsg(Object.assign({},cur,{answered:true,local:true}))}}
   const of=document.getElementById("of");if(of)of.onsubmit=e=>{e.preventDefault();const v=document.getElementById("ot").value.trim();if(!v||answered)return;answered=true;conn.send({t:"ans",idx:d.idx,text:v});onMsg(Object.assign({},cur,{answered:true,local:true}))};
   }
- if(d.t==="closed"&&cur&&!answered){clearInterval(tick);view(`<div class="center"><div class="big">⏱</div><p class="qt">Čas vypršel</p><p class="note">Čekáme na vyhodnocení…</p></div>`)}
+ if(d.t==="closed"&&cur&&!answered&&!cur.own){clearInterval(tick);view(`<div class="center"><div class="big">⏱</div><p class="qt">Čas vypršel</p><p class="note">Čekáme na vyhodnocení…</p></div>`)}
  if(d.t==="reveal"){clearInterval(tick);const y=d.you||{};
-  view(`<div class="center"><div class="big ${y.ok?"ok":"no"}">${y.ok?"Správně!":"Vedle"}</div>${y.pts?`<p class="qt">+${y.pts} bodů</p>`:""}
+  view(`<div class="center">${d.own?`<div class="big">😎</div><p class="qt">Tvoje otázka</p>`:`<div class="big ${y.ok?"ok":"no"}">${y.ok?"Správně!":"Vedle"}</div>`}${y.pts?`<p class="qt">+${y.pts} bodů</p>`:""}
   ${d.img?`<div class="mz" style="width:100%;aspect-ratio:4/3"><img alt="" src="${esc(d.img)}"></div>`:""}
   <p class="note">Správná odpověď</p><p class="qt">${d.letter?`<b>${esc(d.letter)}</b> · `:""}${esc(d.correct)}</p>${y.rank?`<p class="note">Jsi ${y.rank}. z ${y.of}</p>`:""}</div>`)}
  if(d.t==="board"){const y=d.you||{};view(`<div class="center"><p class="note">Průběžné pořadí</p><div class="big">${y.rank||"–"}.</div><p class="qt">${y.score||0} bodů</p>${d.ahead?`<p class="note">Před tebou je ${esc(d.ahead.name)}, ztrácíš ${d.ahead.diff} bodů.</p>`:y.rank===1?`<p class="note">Vedeš!</p>`:""}</div>`)}
  if(d.t==="final"){const y=d.you||{};view(`<div class="center"><div class="big">${y.rank===1?"🏆":y.rank===2?"🥈":y.rank===3?"🥉":"🎄"}</div><h2 style="margin:0;font-size:34px">${y.rank}. místo</h2><p class="qt">${y.score} bodů</p><p class="note">Veselé Vánoce!</p></div>`)}
 }
+let lastMine=-1,lastN=-1;
+function lobby(d){cur=null;const N=d.pqN||0,mine=d.mine||[];const pl=`Ve hře: ${d.players.map(esc).join(", ")}`;
+ if(document.getElementById("pqf")&&mine.length===lastMine&&N===lastN){document.getElementById("pl").innerHTML=pl;return}
+ lastMine=mine.length;lastN=N;
+ const list=mine.length?`<div style="display:grid;gap:6px;width:100%">${mine.map((q,i)=>`<div class="mq"><span>${i+1}. ${esc(q.q)}</span><button data-del="${esc(q.id)}" aria-label="Smazat">×</button></div>`).join("")}</div>`:"";
+ if(N&&mine.length<N){view(`<div style="display:grid;gap:10px"><h2 style="margin:0;font-size:28px">Ahoj ${esc(name)}! Vymysli otázku ${mine.length+1} z ${N}</h2>
+  <p class="note" style="margin:0">Tvoje otázky se zamíchají do kvízu. Na své vlastní pak neodpovídáš.</p>${list}
+  <form id="pqf" style="display:grid;gap:8px"><label for="pq" style="font-weight:800">Otázka</label><textarea class="inp" id="pq" rows="2" maxlength="160" placeholder="Třeba: Kam jsme jeli v létě na dovolenou?"></textarea>
+  <label for="pa" style="font-weight:800">Správná odpověď</label><input class="inp" id="pa" maxlength="160" autocomplete="off">
+  <label style="font-weight:800">Špatné možnosti <span class="note">(nepovinné)</span></label><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 1"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 2"><input class="inp pw" maxlength="160" autocomplete="off" placeholder="Špatná 3">
+  <p class="note" style="margin:0">Když špatné nevyplníš, ostatní budou odpověď psát.</p><button class="btn">Přidat otázku</button><p class="no" id="pe"></p></form>
+  <p class="note" id="pl">${pl}</p></div>`);
+  document.getElementById("pqf").onsubmit=e=>{e.preventDefault();const q=document.getElementById("pq").value.trim(),a=document.getElementById("pa").value.trim();
+   if(!q||!a){document.getElementById("pe").textContent="Vyplň otázku i správnou odpověď.";return}
+   const w=[...m.querySelectorAll(".pw")].map(i=>i.value.trim()).filter(Boolean);conn.send({t:"addq",q,a,w});e.target.querySelector(".btn").disabled=true;e.target.querySelector(".btn").textContent="Odesílám…"}}
+ else view(`<div class="center"><div class="big">🎄</div><h2 style="margin:0;font-size:32px">Jsi ve hře, ${esc(name)}!</h2>${N?`<p class="qt">Máš hotovo ${mine.length} z ${N} otázek 👍</p>${list}`:""}<p class="note">Čekáme, až moderátor spustí kvíz.</p><p class="note" id="pl">${pl}</p></div>`);
+ m.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{conn.send({t:"delq",id:b.dataset.del})})}
 function start(){if(!ROOM||!name)askName();else connect()}
 const s=document.createElement("script");s.src=MOCK?"mock.js":"peerjs.min.js";s.onload=start;s.onerror=()=>view(`<div class="center"><p class="no">Nepodařilo se načíst hru. Zkontroluj internet.</p></div>`);document.head.appendChild(s);
 }
