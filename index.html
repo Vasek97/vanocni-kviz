@@ -58,7 +58,7 @@ label{display:block;font-weight:800;font-size:14px;margin:0 0 4px}
 .secret{font-size:14px;color:var(--mut)}
 @media(max-width:820px){.lobby,.stage{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:1fr}}
 </style></head><body>
-<div class="top"><h1 id="ttl">Vánoční kvíz</h1><a class="pill" href="https://claude.ai/artifact/2VE1vXztf3fovRGPPGW3DE" target="_blank" rel="noopener" style="color:#fff;text-decoration:none">✎ Upravit otázky</a><span class="pill" id="pinfo"></span><span class="pill" id="pcode"></span><button class="pill" id="quit" hidden style="border:0;color:#ffffffb3;cursor:pointer;font:inherit;font-weight:800;font-size:14px">⏹ Ukončit kvíz</button></div>
+<div class="top"><h1 id="ttl">Vánoční kvíz</h1><button class="pill" id="home" style="border:0;color:#fff;cursor:pointer;font:inherit;font-weight:800">🏠 Domů</button><a class="pill" href="https://claude.ai/artifact/2VE1vXztf3fovRGPPGW3DE" target="_blank" rel="noopener" style="color:#fff;text-decoration:none">✎ Upravit otázky</a><span class="pill" id="pinfo"></span><span class="pill" id="pcode"></span><button class="pill" id="quit" hidden style="border:0;color:#ffffffb3;cursor:pointer;font:inherit;font-weight:800;font-size:14px">⏹ Ukončit kvíz</button></div>
 <main id="m"></main>
 <div class="ctrl" id="ctrl"></div>
 <script>
@@ -197,9 +197,9 @@ function render(){
 function renderLoad(){$("m").innerHTML=`<div class="card" style="max-width:640px;margin:0 auto;display:grid;gap:12px"><h2 style="margin:0;font-size:32px">Nahraj kvíz</h2>
  <p class="note">V aplikaci Vánoční kvíz otevři záložku „Pro rodinu“ a stáhni „Balíček pro moderátora“. Ten soubor sem vyber. Fotky a otázky zůstanou jen v tomhle zařízení.</p>
  <label class="btn" style="display:grid;place-items:center">Vybrat soubor kvízu<input type="file" id="qf" accept=".json,application/json" hidden></label>
- <button class="btn sec" id="demo">Vyzkoušet ukázkový kvíz</button><a class="btn sec" href="https://claude.ai/artifact/2VE1vXztf3fovRGPPGW3DE" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">Otevřít nastavení kvízu (otázky, fotky)</a><p class="note" id="lmsg"></p></div>`;ctrl("");
+ ${LASTQ?`<button class="btn" id="last">Pokračovat s kvízem „${esc(LASTQ.title||"Vánoční kvíz")}“</button>`:""}<button class="btn sec" id="demo">Vyzkoušet ukázkový kvíz</button><a class="btn sec" href="https://claude.ai/artifact/2VE1vXztf3fovRGPPGW3DE" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">Otevřít nastavení kvízu (otázky, fotky)</a><p class="note" id="lmsg"></p></div>`;ctrl("");
  $("qf").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const D=JSON.parse(await f.text());if(!Array.isArray(D.qs))throw 0;prep(D);idb.put("quiz",D);render()}catch(x){$("lmsg").textContent="Tohle není soubor kvízu. Stáhni Balíček pro moderátora z aplikace."}};
- on("demo",()=>{prep(DEMO);idb.put("quiz",DEMO);render()})}
+ on("demo",()=>{prep(DEMO);idb.put("quiz",DEMO);render()});on("last",()=>{prep(LASTQ);render()})}
 
 function renderLobby(){const url=new URL("play.html",location.href);url.search="?r="+G.code+(MOCK?"&mock=1":"");let qr="";
  try{const q=qrcode(0,"M");q.addData(url.href);q.make();qr=q.createSvgTag({cellSize:6,margin:2,scalable:true})}catch(e){}
@@ -216,7 +216,7 @@ function renderLobby(){const url=new URL("play.html",location.href);url.search="
  $("m").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const pid=b.dataset.rm;send(pid,{t:"kicked"});delete conns[pid];G.players=G.players.filter(p=>p.pid!==pid);save();broadcast();render()});
  $("af").onsubmit=e=>{e.preventDefault();const n=$("an").value.trim();if(!n)return;G.players.push({pid:"off-"+Math.random().toString(36).slice(2,8),name:n.slice(0,20),score:0,off:true});save();render()};
  $("st").onchange=()=>{G.settings.time=+$("st").value;save()};$("sp").onchange=()=>{G.settings.pq=+$("sp").value;save();broadcast();render()};$("ss").onchange=()=>{G.settings.speed=$("ss").checked;save()};$("si").onchange=()=>{G.settings.img=$("si").checked;save()};
- on("chq",e=>{e.preventDefault();QZ=null;render()});on("go",()=>{G.ans={};G.revealed=[];G.players.forEach(p=>p.score=0);mixUp();save();goQ(0)})}
+ on("chq",e=>{e.preventDefault();LASTQ=QZ;QZ=null;render()});on("go",()=>{G.ans={};G.revealed=[];G.players.forEach(p=>p.score=0);mixUp();save();goQ(0)})}
 
 function renderQ(){const x=QS[G.cur],rv=G.phase==="reveal",m=x.media,src=media(x),ans=G.ans[G.cur]||{};
  const counts=x.choice?x.o.map((o,j)=>Object.values(ans).filter(a=>a.j===j).length):[];
@@ -246,6 +246,12 @@ function renderQ(){const x=QS[G.cur],rv=G.phase==="reveal",m=x.media,src=media(x
   v.addEventListener("ended",()=>{vb.hidden=false;vb.textContent="↺ Znovu";phase=0;if(!G.qStart&&G.phase==="q")startTimer()});
   vb.onclick=()=>{const tg=v.parentNode.querySelector(".stoptag");if(tg)tg.remove();if(phase===0){try{v.currentTime=st}catch(e){}phase=1}else phase=3;vb.hidden=true;v.play().catch(()=>{vb.hidden=false})}}
  if(G.phase==="q")tick()}
+let homeArm=null,LASTQ=null;
+$("home").onclick=()=>{const b=$("home");const live=QZ&&["q","reveal","board"].includes(G.phase);
+ if(live&&!homeArm){b.textContent="Ukončit hru a jít domů? Klepni znovu";b.style.background="var(--red)";homeArm=setTimeout(()=>{homeArm=null;b.textContent="🏠 Domů";b.style.background=""},4000);return}
+ clearTimeout(homeArm);homeArm=null;b.textContent="🏠 Domů";b.style.background="";clearInterval(tickT);
+ if(QZ&&G.phase!=="lobby"){G.phase="lobby";G.cur=-1;G.ans={};G.revealed=[];G.mix=null;G.players.forEach(p=>p.score=0);rebuild();save();broadcast();render()}
+ else{LASTQ=QZ;QZ=null;render()}};
 let quitArm=null;
 $("quit").onclick=()=>{const b=$("quit");if(!quitArm){b.textContent="Opravdu ukončit? Klepni znovu";b.style.background="var(--red)";b.style.color="#fff";quitArm=setTimeout(()=>{quitArm=null;b.textContent="⏹ Ukončit kvíz";b.style.background="";b.style.color="#ffffffb3"},4000);return}
  clearTimeout(quitArm);quitArm=null;b.textContent="⏹ Ukončit kvíz";b.style.background="";b.style.color="#ffffffb3";clearInterval(tickT);recompute();G.phase="final";save();broadcast();render()};
