@@ -49,7 +49,7 @@ function askName(err){view(`<div class="center"><h1 class="disp" style="font-siz
  <form id="f" style="width:100%;display:grid;gap:10px"><label for="nm" style="font-weight:800">Jak se jmenuješ?</label><input class="inp" id="nm" maxlength="20" value="${esc(name)}" autocomplete="off" placeholder="Jméno nebo přezdívka">
  ${ROOM?"":`<label for="rc" style="font-weight:800">Kód místnosti</label><input class="inp" id="rc" maxlength="6" autocapitalize="characters">`}
  <button class="btn">Hrát</button></form>${err?`<p class="no">${esc(err)}</p>`:""}</div>`);
- document.getElementById("f").onsubmit=e=>{e.preventDefault();const n=document.getElementById("nm").value.trim();if(!n)return;name=n;ls.set("vk-name",n);
+ document.getElementById("f").onsubmit=e=>{e.preventDefault();const n=document.getElementById("nm").value.trim();if(!n)return;if(n!==name){pid=Math.random().toString(36).slice(2,12);ls.set("vk-pid-"+ROOM,pid);ls.set("vk-mode-"+ROOM,"")}name=n;ls.set("vk-name",n);
   const rc=document.getElementById("rc");if(rc){const c=rc.value.trim().toUpperCase();if(!c)return;location.search="?r="+encodeURIComponent(c)+(MOCK?"&mock=1":"");return}connect()}}
 function connect(){view(`<div class="center"><p class="note">Připojuji se k moderátorovi…</p></div>`);
  if(!peer){peer=new Peer();peer.on("error",e=>{if(e&&e.type==="peer-unavailable")view(`<div class="center"><p class="no">Místnost ${esc(ROOM)} nenalezena.</p><p class="note">Zkontroluj kód nebo počkej, až moderátor otevře hru.</p><button class="btn" id="rt">Zkusit znovu</button></div>`),document.getElementById("rt").onclick=connect});peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}})}
@@ -122,8 +122,9 @@ function drawForm(d){const f=document.getElementById("pqf");if(!f)return;const o
   const w=[...f.querySelectorAll(".pw")].map(i=>i.value.trim()).filter(Boolean);conn.send({t:"addq",kind:pk,q,a,w});const bt=f.querySelector(".btn");bt.disabled=true;bt.textContent="Odesílám…"}}
 function reconnectQuiet(){try{const c=peer.connect("vkviz-"+ROOM,{reliable:true});c.on("open",()=>{conn=c;c.send({t:"join",pid,name,mode:"solo"})});c.on("data",d=>{if(d&&(d.t==="choose"))onMsg(d)});c.on("close",()=>setTimeout(reconnectQuiet,4000))}catch(e){setTimeout(reconnectQuiet,4000)}}
 function meRow(){return editName?`<form id="nf" class="nmrow"><input class="inp" id="nn" maxlength="20" value="${esc(name)}" autocomplete="off" aria-label="Jméno"><button class="btn">Uložit</button></form>`:
-  `<div class="nmrow"><span>Hraješ jako <b>${esc(name)}</b></span><button class="btn sec" id="ne" style="flex:0 0 auto">✎ Změnit jméno</button></div>`}
-function bindMe(redraw){const ne=document.getElementById("ne");if(ne)ne.onclick=()=>{editName=true;redraw()};
+  `<div class="nmrow"><span>Hraješ jako <b>${esc(name)}</b></span><span style="display:flex;gap:6px;flex:0 0 auto"><button class="btn sec" id="ne">✎ Opravit</button><button class="btn sec" id="lo">Odhlásit</button></span></div>`}
+function bindMe(redraw){const lo=document.getElementById("lo");if(lo)lo.onclick=()=>{if(lo.dataset.arm!=="1"){lo.dataset.arm="1";lo.textContent="Opravdu?";setTimeout(()=>{lo.dataset.arm="";lo.textContent="Odhlásit"},4000);return}
+  try{conn.send({t:"leave"})}catch(e){}try{localStorage.removeItem("vk-pid-"+ROOM);localStorage.removeItem("vk-mode-"+ROOM);localStorage.removeItem("vk-name")}catch(e){}conn.close=()=>{};setTimeout(()=>location.reload(),300)};const ne=document.getElementById("ne");if(ne)ne.onclick=()=>{editName=true;redraw()};
  const nf=document.getElementById("nf");if(nf){const nn=document.getElementById("nn");nn.focus();nn.select();nf.onsubmit=e=>{e.preventDefault();const n=nn.value.trim();editName=false;if(n&&n!==name){name=n;ls.set("vk-name",n);conn.send({t:"rename",name:n})}redraw()}}}
 const hm=document.getElementById("hm");let hmArm=null;
 hm.onclick=()=>{const busy=!soloOn&&cur&&!answered;if(busy&&!hmArm){hm.textContent="Opravdu? Klepni znovu";hmArm=setTimeout(()=>{hmArm=null;hm.textContent="🏠 Domů"},4000);return}

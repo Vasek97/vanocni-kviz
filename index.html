@@ -155,6 +155,7 @@ function startPeer(){if(!G.code){G.code=newCode();save()}
     p.gone=false;if(d.mode==="solo"||d.mode==="spol")p.mode=d.mode;conns[pid]=c;save();if(p.mode==="solo")sendQuiz(pid);c.send({t:"hello",title:QZ&&QZ.title});sendState(pid);if(G.phase==="lobby")broadcast();render();return}
    if(d.t==="ans"&&pid)onAnswer(pid,d);
    if(d.t==="choose"&&pid){const p=G.players.find(p=>p.pid===pid);if(p){p.mode=d.mode==="solo"||d.mode==="spol"?d.mode:null;save();if(p.mode==="solo")sendQuiz(pid);sendState(pid);if(G.phase==="lobby")broadcast();render()}}
+   if(d.t==="leave"&&pid){G.players=G.players.filter(p=>p.pid!==pid);if(G.phase==="lobby"){G.pq=(G.pq||[]).filter(q=>q.pid!==pid);rebuild()}delete conns[pid];save();if(G.phase==="lobby")broadcast();render();return}
    if(d.t==="addq"&&pid)addPQ(pid,d);if(d.t==="rename"&&pid){const p=G.players.find(p=>p.pid===pid),n=String(d.name||"").trim().slice(0,20);if(p&&n){p.name=n;G.pq.forEach(q=>{if(q.pid===pid)q.name=n});save();rebuild();broadcast();render()}}if(d.t==="delq"&&pid)delPQ(pid,String(d.id||""))});
   c.on("close",()=>{if(pid&&conns[pid]===c){delete conns[pid];render()}})});
 }
