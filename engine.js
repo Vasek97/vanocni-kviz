@@ -23,7 +23,7 @@ const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const TJ=String(D.tajenka||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z]/g,"");
 const AB="ABCDEFGHIJKLMNOPRSTUVZ";
 const hash=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%2147483647;return h||7};
-const qs=(D.qs||[]).filter(x=>String(x.q||"").trim()&&String(x.a||"").trim()).map(x=>Object.assign({},x));
+const qs=(D.qs||[]).filter(x=>String(x.q||"").trim()&&String(x.a||"").trim()).map(x=>{const o=Object.assign({},x);if(o.media&&o.media.kind==="video")o.media=null;return o});
 let k=0;
 qs.forEach(x=>{const ws=(x.w||[]).filter(w=>String(w||"").trim());const isC=CH.includes(x.type)&&(x.type==="Pravda / lež"||ws.length>0);x.choice=isC;x.seq=window.seqOf(x);if(!isC)return;
  let s=hash(x.id);const r=()=>(s=s*16807%2147483647)/2147483647;

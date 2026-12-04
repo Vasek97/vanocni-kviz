@@ -110,7 +110,7 @@ function seqOf(x){if(!x||x.type!=="Seřaď chronologicky")return null;const it=(
 const seqNorm=v=>String(v||"").toUpperCase().replace(/[^A-F]/g,"");
 function prep(D){QZ=D;TJ=String(D.tajenka||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z]/g,"");
  const AB="ABCDEFGHIJKLMNOPRSTUVZ";const hash=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%2147483647;return h||7};
- BASE=(D.qs||[]).filter(x=>String(x.q||"").trim()&&String(x.a||"").trim()).sort((p,q)=>(p.n||0)-(q.n||0)).map(x=>Object.assign({},x));let k=0;
+ BASE=(D.qs||[]).filter(x=>String(x.q||"").trim()&&String(x.a||"").trim()).sort((p,q)=>(p.n||0)-(q.n||0)).map(x=>{const o=Object.assign({},x);if(o.media&&o.media.kind==="video")o.media=null;return o});let k=0;
  BASE.forEach(x=>{const ws=(x.w||[]).filter(w=>String(w||"").trim());x.choice=CH.includes(x.type)&&(x.type==="Pravda / lež"||ws.length>0);x.seq=seqOf(x);if(!x.choice)return;
   let s=hash(x.id);const r=()=>(s=s*16807%2147483647)/2147483647;x.ti=k<TJ.length?k:-1;const L=k<TJ.length?TJ[k]:AB[Math.floor(r()*AB.length)];k++;
   let o=x.type==="Pravda / lež"?["Pravda","Lež"].map(t=>({t,ok:t===x.a})):[{t:x.a,ok:true}].concat(ws.map(t=>({t})));
