@@ -96,10 +96,11 @@ const DEMO={title:"Ukázkový kvíz",tajenka:"VANOCE",qs:[
 
 let QZ=null,QS=[],BASE=[],TJ="",peer=null,conns={},tickT=null;
 let G=ls.get("vk-host")||{};
-G=Object.assign({code:null,settings:{time:20,speed:true,img:true},players:[],cur:-1,phase:"lobby",ans:{},qStart:null,extra:0,closed:false,revealed:[],title:null,pq:[],mix:null},G);if(!G.settings.pq)G.settings.pq=5;if(!G.settings.v2){G.settings.mode="spol";G.settings.v2=1}if(!G.settings.mode)G.settings.mode="spol";
+G=Object.assign({code:null,settings:{time:20,speed:true,img:true},players:[],cur:-1,phase:"lobby",ans:{},qStart:null,extra:0,closed:false,revealed:[],title:null,pq:[],mix:null},G);if(!G.settings.pq)G.settings.pq=5;if(!G.settings.v3){G.settings.mode="mix";G.settings.v2=G.settings.v3=1}if(!G.settings.mode)G.settings.mode="mix";
+const pmode=()=>G.settings.mode==="mine"?((QZ&&QZ.title)||"Kvíz"):"Společná hra";
 const inGame=()=>G.players.filter(p=>p.off||p.mode==="spol");
 const pqN=()=>G.settings.mode==="mine"?0:(G.settings.pq||5);
-const MODES={mine:"Můj kvíz",spol:"Společná hra",mix:"Můj kvíz + otázky hráčů"};
+const MODES={mix:"Společná hra (tvoje otázky + otázky hráčů)",spol:"Jen otázky hráčů",mine:"Jen tvoje otázky"};
 const save=()=>ls.set("vk-host",G);
 
 function seqOf(x){if(!x||x.type!=="Seřaď chronologicky")return null;const it=(x.ord||[]).map(t=>String(t==null?"":t).trim()).filter(Boolean);if(it.length<2)return null;
@@ -161,9 +162,9 @@ const send=(pid,msg)=>{const c=conns[pid];if(c&&c.open!==false)try{c.send(msg)}c
 function ranks(){const s=[...inGame()].sort((a,b)=>b.score-a.score);return s.map((p,i)=>({p,rank:s.findIndex(q=>q.score===p.score)+1}))}
 function sendQuiz(pid){if(!QZ)return;const used={};(QZ.qs||[]).forEach(x=>{const id=x.media&&x.media.id;if(id&&QZ.blobs&&QZ.blobs[id])used[id]=QZ.blobs[id]});send(pid,{t:"quiz",title:QZ.title,tajenka:QZ.tajenka,qs:QZ.qs,blobs:used})}
 function stateFor(pid){const p=G.players.find(p=>p.pid===pid);const base={title:QZ&&QZ.title,score:p?p.score:0};
- if(p&&!p.off&&!p.mode)return Object.assign(base,{t:"choose",quiz:QZ&&QZ.title,ready:!!QZ,modeName:MODES[G.settings.mode],live:G.phase!=="lobby"});
+ if(p&&!p.off&&!p.mode)return Object.assign(base,{t:"choose",quiz:QZ&&QZ.title,ready:!!QZ,modeName:pmode(),live:G.phase!=="lobby"});
  if(p&&p.mode==="solo")return Object.assign(base,{t:"solo",ready:!!QZ});
- if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off&&p.mode==="spol").map(p=>p.name),pqN:pqN(),mode:G.settings.mode,modeName:G.settings.mode==="mine"?((QZ&&QZ.title)||MODES.mine):MODES[G.settings.mode],names:[...new Set(inGame().map(p=>p.name))],mine:(G.pq||[]).filter(q=>q.pid===pid).map(q=>({id:q.id,q:q.q}))});
+ if(!QZ||G.phase==="lobby")return Object.assign(base,{t:"lobby",players:G.players.filter(p=>!p.off&&p.mode==="spol").map(p=>p.name),pqN:pqN(),mode:G.settings.mode,modeName:pmode(),names:[...new Set(inGame().map(p=>p.name))],mine:(G.pq||[]).filter(q=>q.pid===pid).map(q=>({id:q.id,q:q.q}))});
  if(!p)return null;const x=QS[G.cur],R=ranks(),me=R.find(r=>r.p.pid===pid);
  if(G.phase==="q"){const m=x.media,im=m&&m.kind!=="video"&&G.settings.img?media(x):null;const dur=G.settings.time*1000;
   return Object.assign(base,{t:"q",idx:G.cur,total:QS.length,type:x.type+(x.byName?" · od "+x.byName:""),text:x.q,emoji:x.emoji||"",opts:x.choice?x.o.map(o=>({l:o.l,t:o.t})):null,seq:x.seq?x.seq.items:null,
